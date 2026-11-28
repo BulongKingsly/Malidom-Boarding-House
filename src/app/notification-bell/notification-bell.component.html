@@ -1,0 +1,85 @@
+﻿<div class="notification-bell relative">
+  <button
+    type="button"
+    (click)="toggle()"
+    class="bell-trigger relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-red-800"
+    aria-label="Notifications"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="open"
+  >
+    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.8"
+        d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+      />
+    </svg>
+    <span
+      *ngIf="unreadCount > 0"
+      class="absolute -right-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-red-700 bg-white px-1 text-[10px] font-bold leading-none text-red-700 shadow-sm"
+    >
+      {{ unreadCount > 9 ? '9+' : unreadCount }}
+    </span>
+  </button>
+
+  <div
+    *ngIf="open"
+    class="dropdown absolute right-0 top-full z-50 mt-3 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-stone-200 bg-white text-left shadow-2xl shadow-stone-900/10"
+    role="dialog"
+    aria-label="Notifications"
+  >
+    <div class="flex items-center justify-between border-b border-stone-100 bg-stone-50/70 px-4 py-3">
+      <div>
+        <h3 class="text-sm font-semibold text-stone-900">Notifications</h3>
+        <p class="text-[11px] text-stone-500" *ngIf="unreadCount > 0">{{ unreadCount }} unread</p>
+        <p class="text-[11px] text-stone-500" *ngIf="unreadCount === 0">All caught up</p>
+      </div>
+      <button
+        type="button"
+        *ngIf="items.length > 0"
+        (click)="clearAll()"
+        [disabled]="isClearing"
+        class="rounded-md px-2 py-1 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-red-700 disabled:cursor-wait disabled:opacity-50"
+      >
+        {{ isClearing ? 'Clearing...' : 'Clear all' }}
+      </button>
+    </div>
+
+    <p *ngIf="clearError" class="border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700" role="alert">
+      {{ clearError }}
+    </p>
+
+    <div class="notification-list max-h-[24rem] overflow-y-auto">
+      <button
+        type="button"
+        *ngFor="let item of items"
+        (click)="openItem(item)"
+        class="group flex w-full items-start gap-3 border-b border-stone-100 px-4 py-3 text-left transition hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none"
+        [class.bg-red-50/60]="!item.read"
+      >
+        <span
+          class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-transparent"
+          [class.bg-red-600]="!item.read"
+          [class.bg-stone-200]="item.read"
+          [class.ring-red-100]="!item.read"
+        ></span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium text-stone-900 break-words">{{ item.title }}</span>
+          <span class="mt-0.5 block text-xs leading-5 text-stone-600 break-words">{{ item.message }}</span>
+          <span class="mt-1 block text-[11px] font-medium text-stone-400">{{ timeAgo(item.createdAt) }}</span>
+        </span>
+      </button>
+
+      <div *ngIf="items.length === 0" class="px-6 py-10 text-center">
+        <div class="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-stone-400">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+        </div>
+        <p class="text-sm font-medium text-stone-700">You're all caught up</p>
+        <p class="mt-1 text-xs text-stone-500">New notifications will appear here.</p>
+      </div>
+    </div>
+  </div>
+</div>

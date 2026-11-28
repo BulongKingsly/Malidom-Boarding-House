@@ -1,0 +1,204 @@
+<div class="tenant-billing-page">
+  <header class="page-header-card">
+    <div>
+      <p class="eyebrow">Tenant</p>
+      <h1>Bills &amp; Payments</h1>
+      <p class="subtitle">Review your outstanding bills, security deposit, and payment history in one place.</p>
+    </div>
+  </header>
+
+  <section class="billing-section" aria-labelledby="bills-heading">
+    <div class="section-card">
+      <div class="billing-section-heading">
+        <div>
+          <h2 id="bills-heading">Bills</h2>
+          <p class="section-copy">Filter and review your current and past bills.</p>
+        </div>
+        <div class="billing-filters">
+          <label class="category-filter">
+            <span>Category</span>
+            <select [(ngModel)]="categoryFilter" name="billCategoryFilter">
+              <option value="All">All categories</option>
+              <option *ngFor="let category of billCategories" [ngValue]="category">
+                {{ category }}
+              </option>
+            </select>
+          </label>
+          <label class="category-filter">
+            <span>Status</span>
+            <select [(ngModel)]="statusFilter" name="billStatusFilter">
+              <option value="All">All statuses</option>
+              <option *ngFor="let status of billStatuses" [ngValue]="status">
+                {{ status }}
+              </option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="billing-table-wrapper">
+        <p class="billing-scroll-hint">Swipe or scroll horizontally to see all columns.</p>
+        <table class="billing-table">
+          <thead>
+            <tr>
+              <th>Bill</th>
+              <th>Due Date</th>
+              <th>Original Bill</th>
+              <th>Overdue Surcharge</th>
+              <th>Total Amount Due</th>
+              <th>Paid</th>
+              <th>Balance Due</th>
+              <th>Status</th>
+              <th>Statement</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let bill of filteredBills">
+              <td data-label="Bill">
+                <div class="bill-cell-content">
+                  <app-bill-description
+                    [category]="billCategory(bill)"
+                    [description]="(descriptionPopupForBill(bill)?.description) || bill.description || 'Bill details available in account records.'"
+                    [originalAmount]="billOriginalAmount(bill)"
+                    [overdueSurcharge]="billDisplayedOverdueSurcharge(bill)"
+                    [totalAmountDue]="billTotalDue(bill)"
+                    [balanceDue]="billBalanceDue(bill)"
+                    [surchargeApplicable]="isBillSurchargeApplicable(bill)"
+                    [status]="billStatus(bill)">
+                  </app-bill-description>
+                </div>
+              </td>
+              <td data-label="Due Date">{{ bill.dueDate | date:'mediumDate' }}</td>
+              <td data-label="Original Bill">₱{{ billOriginalAmount(bill) | number:'1.2-2' }}</td>
+              <td data-label="Overdue Surcharge">
+                <div class="bill-cell-content">
+                  <div>₱{{ billDisplayedOverdueSurcharge(bill) | number:'1.2-2' }}</div>
+                  <div *ngIf="billConfiguredOverdueSurcharge(bill) > 0 && isBillSurchargeApplicable(bill)" class="text-xs text-red-700 mt-1">
+                    Applied because the bill is overdue.
+                  </div>
+                  <div *ngIf="billConfiguredOverdueSurcharge(bill) > 0 && !isBillSurchargeApplicable(bill) && billBalanceDue(bill) > 0" class="text-xs text-gray-500 mt-1">
+                    Configured: ₱{{ billConfiguredOverdueSurcharge(bill) | number:'1.2-2' }} (applies only if unpaid after due date).
+                  </div>
+                </div>
+              </td>
+              <td data-label="Total Due" class="font-medium">₱{{ billTotalDue(bill) | number:'1.2-2' }}</td>
+              <td data-label="Amount Paid">₱{{ (bill.amountPaid || 0) | number:'1.2-2' }}</td>
+              <td data-label="Balance" class="font-medium">₱{{ billBalanceDue(bill) | number:'1.2-2' }}</td>
+              <td data-label="Status">
+                <span class="status" [class.paid]="billStatus(bill) === 'Paid'"
+                  [class.unpaid]="billStatus(bill) === 'Unpaid'"
+                  [class.partially-paid]="billStatus(bill) === 'Partially Paid'"
+                  [class.overdue]="billStatus(bill) === 'Overdue'">{{ billStatus(bill) }}</span>
+              </td>
+              <td data-label="Action">
+                <button *ngIf="billCategory(bill) === 'Utilities'" type="button"
+                  class="statement-link" aria-label="View utility statement"
+                  (click)="openUtilityStatement(bill)">
+                  View / Print
+                </button>
+                <span *ngIf="billCategory(bill) !== 'Utilities'" class="muted-dash">—</span>
+              </td>
+            </tr>
+            <tr *ngIf="bills.length === 0">
+              <td colspan="9" class="empty-state">No bills found.</td>
+            </tr>
+            <tr *ngIf="bills.length > 0 && filteredBills.length === 0">
+              <td colspan="9" class="empty-state">No bills match the selected filters.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <app-utility-bill-statement
+      *ngIf="activeUtilityBill() as utilityBill"
+      [bill]="utilityBill"
+      (closed)="activeUtilityBill.set(null)">
+    </app-utility-bill-statement>
+  </section>
+
+  <section class="billing-section" aria-labelledby="security-deposit-heading">
+    <div class="section-card">
+      <div class="section-heading-simple">
+        <h2 id="security-deposit-heading">Security deposit</h2>
+        <p class="section-copy">Tracked separately from regular bills. Payments cover rent and bills first, then any outstanding security deposit; extra funds remain as account credit.</p>
+      </div>
+      <div class="billing-table-wrapper">
+        <p class="billing-scroll-hint">Swipe or scroll horizontally to see all columns.</p>
+        <table class="billing-table">
+          <thead>
+            <tr>
+              <th>Due Date</th>
+              <th>Deposit</th>
+              <th>Agreed months</th>
+              <th>Paid</th>
+              <th>Balance Due</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let deposit of securityDeposits$ | async">
+              <td data-label="Due Date">{{ deposit.dueDate | date:'mediumDate' }}</td>
+              <td data-label="Deposit">₱{{ deposit.amount | number:'1.2-2' }}</td>
+              <td data-label="Agreed Months">{{ deposit.months ?? '—' }}</td>
+              <td data-label="Amount Paid">₱{{ deposit.amountPaid | number:'1.2-2' }}</td>
+              <td data-label="Balance" class="font-medium">₱{{ deposit.balanceDue | number:'1.2-2' }}</td>
+              <td data-label="Status">
+                <span class="status" [class.paid]="deposit.status === 'Paid'"
+                  [class.unpaid]="deposit.status === 'Unpaid'">{{ deposit.status }}</span>
+              </td>
+            </tr>
+            <tr *ngIf="(securityDeposits$ | async)?.length === 0">
+              <td colspan="6" class="empty-state">No security deposit has been billed.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="billing-section" aria-labelledby="payments-heading">
+    <div class="section-card">
+      <div class="section-heading-simple">
+        <h2 id="payments-heading">Payment history</h2>
+        <p class="section-copy">Official recorded payments and proof references for your account.</p>
+      </div>
+      <div class="billing-table-wrapper">
+        <p class="billing-scroll-hint">Swipe or scroll horizontally to see all columns.</p>
+        <table class="billing-table">
+          <thead>
+            <tr>
+              <th>Payment Date</th>
+              <th>Amount</th>
+              <th>Method</th>
+              <th>Proof</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let payment of payments$ | async">
+              <td data-label="Payment Date">{{ payment.paymentDate | date:'mediumDate' }}</td>
+              <td data-label="Amount" class="font-medium">₱{{ payment.amount | number:'1.2-2' }}</td>
+              <td data-label="Method">
+                <div class="bill-cell-content">
+                  {{ payment.method }}
+                  <span class="method-note" *ngIf="payment.appliedToBillCategory">
+                    ({{ payment.appliedToBillCategory }})
+                  </span>
+                  <span class="method-note" *ngIf="payment.appliedToSecurityDeposit">(Security Deposit)</span>
+                </div>
+              </td>
+              <td data-label="Proof">
+                <a *ngIf="payment.proofImageUrl" [href]="payment.proofImageUrl"
+                  target="_blank" rel="noopener noreferrer" class="proof-link">View photo</a>
+                <span *ngIf="!payment.proofImageUrl" class="muted-dash">—</span>
+              </td>
+            </tr>
+            <tr *ngIf="(payments$ | async)?.length === 0">
+              <td colspan="4" class="empty-state">No payments recorded yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>

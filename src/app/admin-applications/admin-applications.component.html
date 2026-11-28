@@ -1,0 +1,97 @@
+<section class="applications-page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Administrator</p>
+      <h2>Tenant applications</h2>
+    </div>
+  </div>
+
+  <div *ngIf="statusMessage" class="status-banner" [class.error]="statusIsError"
+    [attr.role]="statusIsError ? 'alert' : 'status'">{{ statusMessage }}</div>
+
+  <div class="applications-table-wrap">
+    <table class="applications-table">
+      <thead>
+        <tr>
+          <th>Applicant</th>
+          <th>Email</th>
+          <th>Preferred room</th>
+          <th>Move-in date</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="applications.length === 0">
+          <td colspan="6" style="padding: 2.5rem 1rem; text-align: center; color: #64748b; font-size: 0.9375rem;">
+            No tenant applications found.
+          </td>
+        </tr>
+        <tr *ngFor="let application of applications">
+          <td>
+            <button type="button" class="applicant-name" (click)="selectApplication(application)">
+              {{ application.fullname }}
+            </button>
+          </td>
+          <td>{{ application.email }}</td>
+          <td>{{ application.preferredRoom || 'Not specified' }}</td>
+          <td>{{ application.desiredMoveInDate }}</td>
+          <td>
+            <span class="status-pill" [ngClass]="{
+              'pending': application.status === 'Pending',
+              'approved': application.status === 'Approved',
+              'rejected': application.status === 'Rejected',
+              'review': application.status === 'Under Review'
+            }">{{ application.status }}</span>
+          </td>
+          <td class="actions-cell">
+            <button *ngIf="application.status !== 'Approved' && application.status !== 'Rejected'"
+              type="button" class="approve-btn" [disabled]="processingApplicationId !== null"
+              (click)="approve(application)">Approve</button>
+            <button *ngIf="application.status !== 'Approved' && application.status !== 'Rejected'"
+              type="button" class="reject-btn" [disabled]="processingApplicationId !== null"
+              (click)="reject(application.id)">Reject</button>
+            <button type="button" class="delete-btn" [disabled]="processingApplicationId !== null"
+              (click)="deleteApplication(application)">Delete</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div *ngIf="selectedApplication as application" class="details-backdrop"
+    (click)="closeApplicationDetails()">
+    <section class="applicant-details" role="dialog" aria-modal="true"
+      aria-labelledby="applicant-details-title" tabindex="0"
+      (click)="$event.stopPropagation()" (keydown.escape)="closeApplicationDetails()">
+      <div class="details-heading">
+        <div>
+          <p class="eyebrow">Applicant details</p>
+          <h3 id="applicant-details-title">{{ application.fullname }}</h3>
+        </div>
+        <button type="button" class="close-details" aria-label="Close applicant details"
+          (click)="closeApplicationDetails()">Close</button>
+      </div>
+      <dl class="details-grid">
+        <div><dt>Email</dt><dd>{{ application.email }}</dd></div>
+        <div><dt>Contact number</dt><dd>{{ application.phone || 'Not provided' }}</dd></div>
+        <div><dt>Preferred room</dt><dd>{{ application.preferredRoom || 'Not specified' }}</dd></div>
+        <div><dt>Number of occupants</dt><dd>{{ application.numberOfOccupants ?? 1 }}</dd></div>
+        <div><dt>Desired move-in date</dt><dd>{{ application.desiredMoveInDate }}</dd></div>
+        <div><dt>Application status</dt><dd>{{ application.status }}</dd></div>
+        <div><dt>SMS updates consent</dt><dd>{{ application.smsConsent ? 'Yes' : 'No' }}</dd></div>
+        <div><dt>Submitted</dt><dd>{{ application.submittedAt | date:'medium' }}</dd></div>
+        <div *ngIf="application.reviewedAt"><dt>Reviewed</dt><dd>{{ application.reviewedAt | date:'medium' }}</dd></div>
+        <div *ngIf="application.reviewNote" class="detail-notes">
+          <dt>Review note</dt><dd>{{ application.reviewNote }}</dd>
+        </div>
+        <div *ngIf="application.rejectionReason" class="detail-notes">
+          <dt>Rejection reason</dt><dd>{{ application.rejectionReason }}</dd>
+        </div>
+        <div class="detail-notes">
+          <dt>Additional details</dt><dd>{{ application.notes || 'No additional details provided.' }}</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+</section>

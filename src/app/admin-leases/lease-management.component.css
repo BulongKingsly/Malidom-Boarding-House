@@ -1,0 +1,94 @@
+.lease-page { padding: 24px; }
+.page-header h1 { margin-bottom: 8px; font-size: 28px; }
+.page-header p { color: #64748b; margin-bottom: 24px; }
+.lease-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; margin-bottom: 24px; }
+.lease-card { background: white; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 1rem; padding: 22px; box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 10px 24px rgba(15,23,42,0.04); }
+.occupancy-list { display: grid; gap: 10px; margin-top: 16px; }
+.occupancy-item { display: flex; justify-content: space-between; padding: 10px 14px; border-radius: 0.875rem; border: 1px solid #e2e8f0; }
+.occupancy-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.occupancy-heading h2 { margin: 0; }
+.occupancy-filter { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 12px; }
+.occupancy-filter select { max-width: 190px; padding: 7px 30px 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px; color: #334155; background: white; font: inherit; }
+.occupancy-item { position: relative; min-height: 48px; align-items: center; gap: 8px; cursor: pointer; text-align: left; transition: all 0.15s ease; }
+.occupancy-item:hover { box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08); transform: translateY(-1px); border-color: #cbd5e1; }
+.occupancy-item:focus-visible, .room-details-close:focus-visible { outline: 3px solid rgba(190, 18, 60, 0.35); outline-offset: 2px; }
+.status { padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: 700; text-transform: capitalize; }
+.status.occupied { background: #dcfce7; color: #166534; }
+.status.vacant { background: #dbeafe; color: #1d4ed8; }
+.status.maintenance { background: #fef3c7; color: #92400e; }
+.expiry-item { display: flex; justify-content: space-between; padding: 10px 14px; border-radius: 12px; background: #f8fafc; margin-bottom: 10px; }
+.empty-state { color: #64748b; margin-top: 12px; }
+.room-details-backdrop { position: fixed; z-index: 1000; inset: 0; display: flex; align-items: center; justify-content: center; overflow-y: auto; padding: 20px; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); }
+.room-details-dialog { width: min(100%, 560px); max-height: 90vh; overflow-y: auto; border: 1px solid rgba(148,163,184,0.2); border-radius: 1rem; background: white; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22); }
+.room-details-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #e2e8f0; }
+.room-details-header p { margin: 0 0 5px; color: #9f1239; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.room-details-header h2 { margin: 0; color: #0f172a; font-size: 22px; letter-spacing: -0.02em; }
+.room-details-close { width: 36px; height: 36px; border: 1px solid #e2e8f0; border-radius: 0.625rem; color: #64748b; background: #f8fafc; cursor: pointer; font-size: 22px; line-height: 1; }
+.room-details-close:hover { background: #f1f5f9; color: #0f172a; }
+.room-details-body { padding: 22px 24px 24px; }
+.room-details-status-row { display: flex; align-items: center; gap: 10px; color: #475569; font-size: 13px; }
+.room-details-status { padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+.room-details-status.occupied { color: #166534; background: #dcfce7; border-color: #bbf7d0; }
+.room-details-status.vacant { color: #1d4ed8; background: #dbeafe; border-color: #bfdbfe; }
+.room-details-status.maintenance { color: #92400e; background: #fef3c7; border-color: #fde68a; }
+.room-details-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 20px 0; }
+.room-details-facts div { padding: 12px; border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #f8fafc; }
+.room-details-facts dt { color: #64748b; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.room-details-facts dd { margin: 5px 0 0; color: #0f172a; font-size: 13px; font-weight: 650; }
+.room-description, .room-residents { padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.room-description h3, .room-residents h3 { margin: 0 0 8px; color: #0f172a; font-size: 13px; font-weight: 700; }
+.room-description p, .room-no-residents { margin: 0; color: #64748b; font-size: 13px; line-height: 1.6; }
+.room-residents { margin-top: 18px; }
+.room-residents h3 { display: flex; align-items: center; justify-content: space-between; }
+.room-residents h3 span { color: #64748b; font-size: 11px; font-weight: 500; }
+.room-resident { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid #f1f5f9; color: #64748b; font-size: 12px; overflow-wrap: anywhere; }
+.room-resident strong { color: #0f172a; font-size: 13px; }
+.room-resident small { margin-top: 3px; color: #94a3b8; }
+.lease-table-wrapper h2 { margin-bottom: 16px; }
+.lease-table { width: 100%; border-collapse: collapse; background: white; border: 1px solid rgba(148,163,184,0.22); border-radius: 1rem; overflow: hidden; }
+.lease-table th, .lease-table td { padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
+.lease-table th { text-align: left; font-size: 12px; text-transform: uppercase; color: #64748b; letter-spacing: 0.08em; background: #f8fafc; }
+.lease-table tbody tr:hover { background: #f8fafc; }
+.lease-table tbody tr:last-child td { border-bottom: none; }
+.pending-leases { margin-bottom: 20px; overflow: hidden; border: 1px solid #fde68a; border-radius: 1rem; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+.pending-leases-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #f1f5f9; background: linear-gradient(180deg, #fff, #fffbeb); }
+.pending-leases-heading h2 { margin: 0; color: #0f172a; font-size: 16px; font-weight: 650; }
+.pending-leases-heading p { margin: 4px 0 0; color: #64748b; font-size: 12px; }
+.pending-leases-heading > span, .lease-status-pending { padding: 4px 9px; border-radius: 999px; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.lease-action-primary { padding: 6px 10px; border: 0; border-radius: 0.5rem; color: #fff; background: linear-gradient(135deg, #be123c, #9f1239); cursor: pointer; font-size: 12px; font-weight: 600; }
+.lease-action-primary:hover { filter: brightness(1.03); }
+.lease-editor-backdrop { position: fixed; z-index: 1100; inset: 0; display: flex; align-items: center; justify-content: center; overflow-y: auto; padding: 20px; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); }
+.lease-editor { width: min(100%, 500px); overflow: hidden; border: 1px solid rgba(148,163,184,0.2); border-radius: 1rem; background: #fff; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22); }
+.lease-editor-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #e2e8f0; }
+.lease-editor-header p { margin: 0 0 5px; color: #9f1239; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.lease-editor-header h2 { margin: 0; color: #0f172a; font-size: 20px; letter-spacing: -0.02em; }
+.lease-editor-header span { display: block; margin-top: 5px; color: #64748b; font-size: 12px; }
+.lease-editor-header button { width: 34px; height: 34px; border: 1px solid #e2e8f0; border-radius: 0.625rem; color: #64748b; background: #f8fafc; cursor: pointer; font-size: 20px; line-height: 1; }
+.lease-editor-form { display: grid; gap: 16px; padding: 22px 24px 24px; }
+.lease-editor-form label { display: grid; gap: 6px; color: #334155; font-size: 12px; font-weight: 600; }
+.lease-editor-form input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 0.625rem; color: #0f172a; background: #fff; font: inherit; }
+.lease-editor-form input:focus { outline: none; border-color: #be123c; box-shadow: 0 0 0 3px rgba(190,18,60,0.12); }
+.lease-preferred-date { margin: 0; padding: 11px 12px; border-radius: 0.625rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; font-size: 12px; line-height: 1.5; }
+.lease-editor-error { margin: 0; color: #be123c; font-size: 12px; }
+.lease-editor-form footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+.lease-editor-form footer button { padding: 9px 14px; border: 1px solid #cbd5e1; border-radius: 0.625rem; cursor: pointer; font-size: 13px; font-weight: 600; }
+.lease-editor-cancel { color: #334155; background: #fff; }
+.lease-editor-save { border-color: transparent !important; color: #fff; background: linear-gradient(135deg, #be123c, #9f1239); }
+.lease-editor-form button:disabled, .lease-editor-header button:disabled { cursor: wait; opacity: .6; }
+@media (max-width: 900px) { .lease-grid { grid-template-columns: 1fr; } .page-header h1 { font-size: 24px; } }
+@media (max-width: 600px) { .lease-page { padding: 16px; } .page-header h1 { font-size: 20px; } .lease-card { padding: 16px; } .lease-table { font-size: 13px; overflow-x: auto; } .lease-table th, .lease-table td { padding: 10px 12px; } .occupancy-heading { align-items: flex-start; flex-direction: column; } .room-details-facts { grid-template-columns: 1fr; } .room-details-header, .room-details-body { padding-right: 18px; padding-left: 18px; } }
+
+@media(max-width:430px){
+  .lease-page{padding:12px}.lease-grid{gap:12px}.lease-card{padding:14px}
+  .occupancy-item,.expiry-item{gap:8px;flex-wrap:wrap;min-height:44px}
+  .occupancy-filter{width:100%}.occupancy-filter select{width:100%;max-width:none;min-height:44px}
+  .lease-table-wrapper{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .lease-table{min-width:680px}
+  .lease-action-primary,.lease-editor-header button,.lease-editor-form footer button{min-height:44px}
+  .room-details-backdrop,.lease-editor-backdrop{align-items:flex-end;padding:0}
+  .room-details-dialog,.lease-editor{width:100%;max-height:94dvh;border-radius:16px 16px 0 0}
+  .room-details-header,.room-details-body,.lease-editor-header,.lease-editor-form{padding-left:14px;padding-right:14px}
+  .room-details-close{width:44px;height:44px}.lease-editor-header button{width:44px;height:44px}
+  .lease-editor-form footer{flex-direction:column-reverse}.lease-editor-form footer button{width:100%}
+  .room-resident{overflow-wrap:anywhere}
+}

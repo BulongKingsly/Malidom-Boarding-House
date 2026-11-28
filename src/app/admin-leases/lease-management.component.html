@@ -1,0 +1,370 @@
+<div class="max-w-6xl mx-auto px-1 sm:px-0 pt-2 sm:pt-4 pb-6">
+  <div class="mb-6 sm:mb-8">
+    <h1 class="text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-gray-900 mb-1.5">Lease Management</h1>
+    <p class="text-sm text-gray-500">Create and review lease information, check room occupancy, and track expirations.</p>
+  </div>
+
+  <!-- Stats Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <p class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Total Rooms</p>
+      <p class="text-2xl font-semibold text-gray-900">{{ rooms.length }}</p>
+    </div>
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <p class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Occupied</p>
+      <p class="text-2xl font-semibold text-green-600">{{ occupiedCount }}</p>
+    </div>
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <p class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Available</p>
+      <p class="text-2xl font-semibold text-blue-600">{{ vacantCount }}</p>
+    </div>
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <p class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Maintenance</p>
+      <p class="text-2xl font-semibold text-yellow-600">{{ maintenanceCount }}</p>
+    </div>
+  </div>
+
+  <!-- Room Occupancy + Expiring Leases -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+    <!-- Room Occupancy -->
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <div class="occupancy-heading">
+        <h2 class="text-base font-semibold text-gray-900">Room Occupancy</h2>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <button *ngFor="let room of filteredRooms"
+          type="button"
+          class="occupancy-item"
+          [class.bg-green-50]="roomStatus(room) === 'occupied'"
+          [class.border-green-200]="roomStatus(room) === 'occupied'"
+          [class.bg-blue-50]="roomStatus(room) === 'vacant'"
+          [class.border-blue-200]="roomStatus(room) === 'vacant'"
+          [class.bg-yellow-50]="roomStatus(room) === 'maintenance'"
+          [class.border-yellow-200]="roomStatus(room) === 'maintenance'"
+          (click)="openRoomDetails(room)"
+          [attr.aria-label]="'View details for Room ' + room.number + ', ' + roomStatus(room)">
+          <span class="text-sm font-medium text-gray-700">Room {{ room.number }}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
+            [class.bg-green-100]="roomStatus(room) === 'occupied'"
+            [class.text-green-700]="roomStatus(room) === 'occupied'"
+            [class.bg-blue-100]="roomStatus(room) === 'vacant'"
+            [class.text-blue-700]="roomStatus(room) === 'vacant'"
+            [class.bg-yellow-100]="roomStatus(room) === 'maintenance'"
+            [class.text-yellow-700]="roomStatus(room) === 'maintenance'">
+            {{ roomStatus(room) === 'vacant' ? 'Available' : roomStatus(room) }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Expiring Leases -->
+    <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-gray-900">Expiring Leases (≤45 days)</h2>
+        <span class="text-xs px-2 py-0.5 bg-red-50 text-red-700 rounded-full font-medium">
+          {{ leaseWarnings.length }} warning(s)
+        </span>
+      </div>
+      <div *ngIf="leaseWarnings.length; else noExpirations" class="space-y-2">
+        <div *ngFor="let tenant of leaseWarnings"
+          class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-gray-50 border border-gray-100">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-gray-900 break-words">{{ tenant.name }}</p>
+            <p class="text-xs text-gray-500">Room {{ tenant.roomNumber }} · Ends {{ tenant.leaseEndDate }}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-xs px-2 py-0.5 bg-red-50 text-red-700 rounded-full font-medium">
+              {{ getDaysRemaining(tenant.leaseEndDate) }} days
+            </span>
+            <button type="button" *ngIf="canRenewLease(tenant)" (click)="renewLease(tenant)"
+              class="px-3 py-1 text-xs bg-red-700 text-white rounded-lg hover:bg-red-800 transition-colors">
+              Renew
+            </button>
+          </div>
+        </div>
+      </div>
+      <ng-template #noExpirations>
+        <p class="text-center text-sm text-gray-400 py-4">No leases are expiring soon.</p>
+      </ng-template>
+    </div>
+  </div>
+
+  <section class="pending-leases" *ngIf="pendingLeaseTenants.length">
+    <div class="lease-table-wrapper">
+      <div class="pending-leases-heading">
+        <div>
+          <h2>Pending Leases</h2>
+          <p>Confirm the agreed lease dates and rent after the applicant interview.</p>
+        </div>
+        <span>{{ pendingLeaseTenants.length }} awaiting terms</span>
+      </div>
+      <table class="lease-table">
+        <thead>
+          <tr>
+            <th>Tenant</th>
+            <th>Room</th>
+            <th>Preferred Move-in</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let tenant of pendingLeaseTenants">
+            <td>{{ tenant.name }}</td>
+            <td>{{ tenant.roomNumber }}</td>
+            <td>{{ tenant.desiredMoveInDate || 'Not specified' }}</td>
+            <td><span class="lease-status-pending">Terms pending</span></td>
+            <td>
+              <button type="button" class="lease-action-primary" (click)="openLeaseEditor(tenant)">
+                Set lease
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Lease List -->
+  <div class="bg-white border border-gray-200/80 rounded-2xl shadow-sm overflow-hidden">
+    <div class="flex items-center justify-between p-5 border-b border-gray-200/80">
+      <div>
+        <h2 class="text-base font-semibold text-gray-900">Active Leases</h2>
+        <p class="text-xs text-gray-500 mt-0.5">Current lease records and actions</p>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+    <table class="w-full min-w-[720px]">
+      <thead>
+        <tr class="border-b border-gray-200 bg-slate-50/70">
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tenant</th>
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Room</th>
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Lease Start</th>
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Lease End</th>
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+          <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let tenant of activeLeaseTenants" class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+          <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ tenant.name }}</td>
+          <td class="px-4 py-3 text-sm text-gray-600">{{ tenant.roomNumber }}</td>
+          <td class="px-4 py-3 text-sm text-gray-600">{{ tenant.leaseStartDate }}</td>
+          <td class="px-4 py-3 text-sm text-gray-600">{{ tenant.leaseEndDate }}</td>
+          <td class="px-4 py-3">
+            <span class="text-xs px-2 py-0.5 rounded-full font-medium"
+              [class.bg-green-50]="tenant.status === 'active' && !isLeaseExpired(tenant)"
+              [class.text-green-700]="tenant.status === 'active' && !isLeaseExpired(tenant)"
+              [class.bg-red-50]="tenant.status === 'inactive'"
+              [class.text-red-700]="tenant.status === 'inactive'"
+              [class.bg-orange-50]="canRenewLease(tenant)"
+              [class.text-orange-700]="canRenewLease(tenant)"
+              [class.bg-yellow-50]="tenant.status === 'pending'"
+              [class.text-yellow-700]="tenant.status === 'pending'">
+              {{ canRenewLease(tenant) ? 'Lease expired' : (tenant.status | titlecase) }}
+            </span>
+          </td>
+          <td class="px-4 py-3">
+            <div class="flex gap-1">
+              <button type="button" (click)="viewLease(tenant)"
+                class="px-2 py-1 text-xs bg-gray-50 text-gray-700 rounded hover:bg-gray-100 transition-colors">
+                View
+              </button>
+              <button type="button" (click)="openLeaseEditor(tenant)"
+                class="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded hover:bg-blue-100 transition-colors">
+                Edit
+              </button>
+              <button type="button" *ngIf="canRenewLease(tenant)" (click)="renewLease(tenant)"
+                class="px-2 py-1 text-xs bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors">
+                Renew
+              </button>
+            </div>
+          </td>
+        </tr>
+        <tr *ngIf="activeLeaseTenants.length === 0">
+          <td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400">
+            No active leases found.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div *ngIf="selectedRoom as room" class="room-details-backdrop"
+    (click)="closeRoomDetails()" (keydown.escape)="closeRoomDetails()">
+    <section class="room-details-dialog" role="dialog" aria-modal="true"
+      [attr.aria-label]="'Room ' + room.number + ' details'"
+      (click)="$event.stopPropagation()">
+      <header class="room-details-header">
+        <div>
+          <p>ROOM OCCUPANCY</p>
+          <h2>Room {{ room.number }}</h2>
+        </div>
+        <button type="button" class="room-details-close" aria-label="Close room details"
+          (click)="closeRoomDetails()">×</button>
+      </header>
+
+      <div class="room-details-body">
+        <div class="room-details-status-row">
+          <span class="room-details-status" [class]="roomStatus(room)">
+            {{ roomStatus(room) === 'vacant' ? 'Available' : (roomStatus(room) | titlecase) }}
+          </span>
+        </div>
+
+        <dl class="room-details-facts">
+          <div>
+            <dt>Room type</dt>
+            <dd>{{ room.roomType || 'Not specified' }}</dd>
+          </div>
+          <div>
+            <dt>Occupancy</dt>
+            <dd>{{ selectedRoomOccupantCount }} / {{ roomCapacity(room) }} occupants</dd>
+          </div>
+          <div>
+            <dt>Room monthly rent total</dt>
+            <dd>{{ monthlyRent(room) | currency:'PHP':'₱':'1.0-0' }}</dd>
+          </div>
+        </dl>
+
+        <div class="room-description">
+          <h3>Description</h3>
+          <p>{{ room.description || 'No description has been added for this room.' }}</p>
+        </div>
+
+        <div class="room-residents">
+          <h3>Current occupants <span>{{ selectedRoomOccupantCount }}</span></h3>
+          <div *ngIf="tenantsInSelectedRoom.length; else noCurrentOccupants">
+            <article *ngFor="let tenant of tenantsInSelectedRoom" class="room-resident">
+              <strong>{{ tenant.name }}</strong>
+              <span>{{ tenant.email }}</span>
+              <span>{{ tenant.phone || 'No contact number provided' }}</span>
+              <small>{{ tenant.status | titlecase }} lease · {{ tenant.leaseStartDate }} to {{ tenant.leaseEndDate }}</small>
+            </article>
+          </div>
+          <ng-template #noCurrentOccupants>
+            <p class="room-no-residents">There are no active tenants assigned to this room.</p>
+          </ng-template>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div *ngIf="leaseEditingTenant as tenant" class="lease-editor-backdrop"
+    (click)="closeLeaseEditor()" (keydown.escape)="closeLeaseEditor()">
+    <section class="lease-editor" role="dialog" aria-modal="true"
+      [attr.aria-label]="(isPendingLease(tenant) ? 'Set lease terms for ' : 'Edit lease for ') + tenant.name"
+      (click)="$event.stopPropagation()">
+      <header class="lease-editor-header">
+        <div>
+          <p>{{ isPendingLease(tenant) ? 'PENDING LEASE' : 'LEASE DETAILS' }}</p>
+          <h2>{{ isPendingLease(tenant) ? 'Set agreed lease terms' : 'Edit lease' }}</h2>
+          <span>{{ tenant.name }} · Room {{ tenant.roomNumber }}</span>
+        </div>
+        <button type="button" aria-label="Close lease editor" (click)="closeLeaseEditor()"
+          [disabled]="isSavingLease">×</button>
+      </header>
+      <form class="lease-editor-form" (ngSubmit)="saveLeaseDetails()">
+        <p *ngIf="isPendingLease(tenant)" class="lease-preferred-date">
+          Applicant's preferred move-in date: <strong>{{ tenant.desiredMoveInDate || 'Not provided' }}</strong>.
+          Confirm the actual dates agreed with the tenant.
+        </p>
+        <label>
+          <span>Agreed lease start date</span>
+          <input type="date" name="leaseStartDate" [(ngModel)]="leaseDraft.startDate" required />
+        </label>
+        <label>
+          <span>Agreed lease end date</span>
+          <input type="date" name="leaseEndDate" [(ngModel)]="leaseDraft.endDate" required />
+        </label>
+        <label>
+          <span>Monthly rent (₱)</span>
+          <input type="number" name="leaseRent" [(ngModel)]="leaseDraft.monthlyRent"
+            min="0" step="0.01" required [readonly]="isPendingLease(tenant)" />
+          <small *ngIf="isPendingLease(tenant)">Automatically calculated from the room total and current occupants.</small>
+        </label>
+        <label *ngIf="isPendingLease(tenant)">
+          <span>Advance rent (months)</span>
+          <input type="number" name="advanceRentMonths" [(ngModel)]="leaseDraft.advanceRentMonths"
+            min="1" step="1" required />
+          <small>Estimated advance bill: ₱{{ leaseDraft.monthlyRent * leaseDraft.advanceRentMonths | number:'1.2-2' }}.
+            It is added to the rent balance and billed alongside the separate security deposit.</small>
+        </label>
+        <label *ngIf="isPendingLease(tenant)">
+          <span>Security deposit (months)</span>
+          <input type="number" name="securityDepositMonths" [(ngModel)]="leaseDraft.securityDepositMonths"
+            min="0" step="1" required />
+          <small>
+            Estimated deposit: ₱{{ estimatedSecurityDepositAmount | number:'1.2-2' }}.
+            Calculated from the agreed monthly rent and billed separately. Existing account credit is applied automatically.
+          </small>
+        </label>
+        <p *ngIf="leaseError" class="lease-editor-error" role="alert">{{ leaseError }}</p>
+        <footer>
+          <button type="button" class="lease-editor-cancel"
+            [disabled]="isSavingLease" (click)="closeLeaseEditor()">Cancel</button>
+          <button type="submit" class="lease-editor-save" [disabled]="isSavingLease">
+            {{ isSavingLease ? 'Saving…' : (isPendingLease(tenant) ? 'Confirm lease' : 'Save changes') }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
+
+  <!-- View Lease Modal -->
+  <div *ngIf="selectedTenant" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+    (click)="closeModal()" (keydown.escape)="closeModal()">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
+      role="dialog" aria-modal="true" aria-labelledby="view-lease-title"
+      (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between p-5 border-b border-gray-200">
+        <h3 id="view-lease-title" class="text-lg font-semibold text-gray-900">Lease Details</h3>
+        <button (click)="closeModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg" type="button" title="Close lease details modal" aria-label="Close lease details modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="flex justify-between gap-4 py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500 shrink-0">Tenant</span>
+          <span class="text-sm font-medium text-gray-900 text-right break-words">{{ selectedTenant.name }}</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500">Room</span>
+          <span class="text-sm font-medium text-gray-900">{{ selectedTenant.roomNumber }}</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500">Lease Start</span>
+          <span class="text-sm font-medium text-gray-900">{{ selectedTenant.leaseStartDate }}</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500">Lease End</span>
+          <span class="text-sm font-medium text-gray-900">{{ selectedTenant.leaseEndDate }}</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500">Days Remaining</span>
+          <span class="text-sm font-medium"
+            [class.text-red-600]="getDaysRemaining(selectedTenant.leaseEndDate) <= 45"
+            [class.text-green-600]="getDaysRemaining(selectedTenant.leaseEndDate) > 45">
+            {{ getDaysRemaining(selectedTenant.leaseEndDate) }} days
+          </span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-sm text-gray-500">Status</span>
+          <span class="text-sm font-medium capitalize"
+            [class.text-green-600]="selectedTenant.status === 'active'"
+            [class.text-red-600]="selectedTenant.status === 'inactive'">
+            {{ selectedTenant.status }}
+          </span>
+        </div>
+        <div *ngIf="canRenewLease(selectedTenant)" class="pt-2">
+          <button type="button" (click)="renewLease(selectedTenant); closeModal()"
+            class="w-full py-2.5 bg-red-700 text-white text-sm font-medium rounded-lg hover:bg-red-800 transition-colors">
+            Renew Lease
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

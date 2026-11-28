@@ -1,0 +1,114 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isActiveAdmin() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function isActiveTenant(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && firestore.get(/databases/(default)/documents/users/$(uid)).data.role == 'tenant'
+        && firestore.get(/databases/(default)/documents/users/$(uid)).data.accountStatus == 'active';
+    }
+
+    function canReadCommunityNotification(notificationId) {
+      let post = firestore.get(
+        /databases/(default)/documents/communityNotifications/$(notificationId)
+      ).data;
+      return isActiveAdmin()
+        || (request.auth != null
+          && isActiveTenant(request.auth.uid)
+          && (post.audience == 'general'
+            || (request.auth.token.email is string
+              && post.recipientEmails.hasAny([request.auth.token.email]))));
+    }
+
+    function isCommunityImage() {
+      return request.resource.size < 1 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /room-photos/{roomNumber}/{fileName} {
+      allow read: if true;
+      allow create, update: if isActiveAdmin()
+        && request.resource.size < 1 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isActiveAdmin();
+    }
+
+    match /profile-photos/{uid}/{fileName} {
+      allow read: if isActiveTenant(uid);
+      allow create, update: if isActiveTenant(uid)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isActiveTenant(uid);
+    }
+
+    match /community-notifications/{notificationId}/announcements/{uid}/{fileName} {
+      allow read: if (request.auth != null
+          && request.auth.uid == uid
+          && isActiveAdmin())
+        || canReadCommunityNotification(notificationId);
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && isActiveAdmin()
+        && isCommunityImage();
+      allow update: if false;
+      allow delete: if request.auth != null
+        && request.auth.uid == uid
+        && isActiveAdmin();
+    }
+
+    match /community-notifications/{notificationId}/comments/{commentId}/{uid}/{fileName} {
+      allow read: if canReadCommunityNotification(notificationId);
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && (isActiveAdmin() || isActiveTenant(uid))
+        && canReadCommunityNotification(notificationId)
+        && isCommunityImage();
+      allow update: if false;
+      allow delete: if request.auth != null
+        && request.auth.uid == uid
+        && (isActiveAdmin() || isActiveTenant(uid))
+        && canReadCommunityNotification(notificationId);
+    }
+
+    match /tenant-request-photos/{uid}/{requestId}/{fileName} {
+      allow read: if isActiveAdmin() || isActiveTenant(uid);
+      allow create: if isActiveTenant(uid)
+        && request.resource.size < 1 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update: if false;
+      allow delete: if isActiveAdmin() || isActiveTenant(uid);
+    }
+
+    match /payment-methods/{methodId}/{fileName} {
+      allow read: if methodId in ['gcash', 'bank']
+        && (isActiveAdmin()
+          || (request.auth != null
+            && isActiveTenant(request.auth.uid)
+            && firestore.get(
+              /databases/(default)/documents/paymentSettings/$(methodId)
+            ).data.enabled == true));
+      allow create: if isActiveAdmin()
+        && methodId in ['gcash', 'bank']
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update: if false;
+      allow delete: if isActiveAdmin() && methodId in ['gcash', 'bank'];
+    }
+
+    match /tenant-payment-proofs/{uid}/{fileName} {
+      allow read: if isActiveAdmin() || isActiveTenant(uid);
+      allow create: if isActiveTenant(uid)
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update: if false;
+      allow delete: if isActiveAdmin();
+    }
+  }
+}

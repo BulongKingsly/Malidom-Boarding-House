@@ -1,0 +1,119 @@
+﻿<div class="max-w-4xl mx-auto space-y-5">
+  <header class="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-rose-700 mb-1">Administrator</p>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">Your profile</h1>
+      <p class="mt-1 text-sm text-stone-500 break-all">{{ profile.email || '—' }}</p>
+    </div>
+    <button *ngIf="!isEditing" type="button" (click)="startEdit()"
+      class="inline-flex min-h-[44px] items-center justify-center gap-2 self-start rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 shadow-sm transition hover:bg-stone-50 hover:border-stone-300">
+      <svg class="h-4 w-4 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536M9 13l6.586-6.586a2 2 0 112.828 2.828L11.828 15.828a2 2 0 01-1.414.586H9v-1.414a2 2 0 01.586-1.414z"/>
+      </svg>
+      Edit profile
+    </button>
+  </header>
+
+  <div *ngIf="saveSuccess" class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+    <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+    </svg>
+    <span>Profile updated successfully.</span>
+  </div>
+  <div *ngIf="statusMessage" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+    {{ statusMessage }}
+  </div>
+
+  <section class="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm">
+    <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+      <div class="relative shrink-0 self-start">
+        <div class="h-24 w-24 overflow-hidden rounded-2xl border border-stone-200 bg-gradient-to-br from-rose-50 to-amber-50 flex items-center justify-center shadow-inner">
+          <img *ngIf="photoPreview || profile.photoURL" [src]="photoPreview || profile.photoURL" alt="Profile photo" class="h-full w-full object-cover"/>
+          <span *ngIf="!(photoPreview || profile.photoURL)" class="text-2xl font-semibold text-rose-700">{{ initials }}</span>
+        </div>
+        <label *ngIf="isEditing" class="absolute -bottom-2 -right-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-rose-700 text-white shadow-md transition hover:bg-rose-800" title="Change photo" aria-label="Change profile photo">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          <input type="file" accept="image/*" class="hidden" (change)="onPhotoSelected($event)"/>
+        </label>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-xl font-semibold text-stone-900 break-words">{{ profile.name || 'Administrator' }}</h2>
+        <p class="mt-1 text-sm text-stone-500 break-all">{{ profile.email }}</p>
+        <div class="mt-3 flex flex-wrap gap-2 text-xs">
+          <span class="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 font-medium text-rose-700">Role: {{ profile.role }}</span>
+        </div>
+        <p *ngIf="isEditing" class="mt-3 text-xs text-stone-500">Use the <span class="font-semibold text-rose-700">+</span> button to upload a new profile photo.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <section class="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 class="text-base font-semibold text-stone-900">Account details</h2>
+        <span *ngIf="isEditing" class="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700 border border-amber-200">Editing</span>
+      </div>
+
+      <ng-container *ngIf="!isEditing">
+        <dl class="divide-y divide-stone-100">
+          <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Full name</dt>
+            <dd class="text-sm font-medium text-stone-900 break-words sm:text-right">{{ profile.name || '—' }}</dd>
+          </div>
+          <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Email</dt>
+            <dd class="text-sm font-medium text-stone-900 break-all sm:text-right">{{ profile.email || '—' }}</dd>
+          </div>
+          <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Phone</dt>
+            <dd class="text-sm font-medium text-stone-900 break-words sm:text-right">{{ profile.phone || '—' }}</dd>
+          </div>
+        </dl>
+      </ng-container>
+
+      <ng-container *ngIf="isEditing">
+        <div class="space-y-4">
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-500">Full name</label>
+            <input type="text" [(ngModel)]="draft.name" name="name" class="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 shadow-sm transition focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-100"/>
+          </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-500">Email</label>
+            <input type="text" [value]="draft.email" disabled class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-500 shadow-sm"/>
+            <p class="mt-1 text-xs text-stone-500">Email is managed by your sign-in account.</p>
+          </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-500">Phone</label>
+            <input type="text" [(ngModel)]="draft.phone" name="phone" class="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 shadow-sm transition focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-100"/>
+            <p class="mt-1 text-xs text-stone-500">This can be used for your admin contact details. SMS alert settings are managed in Settings.</p>
+          </div>
+        </div>
+      </ng-container>
+    </section>
+
+    <section class="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm">
+      <h2 class="mb-4 text-base font-semibold text-stone-900">Access & management</h2>
+      <dl class="divide-y divide-stone-100">
+        <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Role</dt>
+          <dd class="text-sm font-medium text-stone-900 sm:text-right">{{ profile.role }}</dd>
+        </div>
+        <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-stone-500">Workspace</dt>
+          <dd class="text-sm font-medium text-stone-900 sm:text-right">Malidom Admin Portal</dd>
+        </div>
+      </dl>
+      <div class="mt-4 flex items-start gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs text-stone-600">
+        <svg class="mt-0.5 h-4 w-4 shrink-0 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 3a9 9 0 100 18 9 9 0 000-18z"/>
+        </svg>
+        <p class="m-0">Payment methods, SMS alerts, and system preferences are available in <a routerLink="/admin/settings" class="font-medium text-rose-700 hover:underline">Settings</a>.</p>
+      </div>
+    </section>
+  </div>
+
+  <div *ngIf="isEditing" class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+    <button type="button" (click)="cancelEdit()" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50">Cancel</button>
+    <button type="button" (click)="saveEdit()" [disabled]="isSaving" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-rose-700 bg-rose-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">{{ isSaving ? 'Saving...' : 'Save changes' }}</button>
+  </div>
+</div>

@@ -1,0 +1,434 @@
+<div class="tenant-management">
+  <!-- Header -->
+  <div class="management-header">
+    <div>
+      <h1 class="page-title">Tenant Management</h1>
+      <p class="page-subtitle">Manage all tenants and their information</p>
+    </div>
+    <button type="button" (click)="openAddTenantModal()" class="btn-primary">
+      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+      </svg>
+      Add Tenant
+    </button>
+  </div>
+
+  <p *ngIf="deleteTenantMessage" class="delete-tenant-notice"
+    [class.error]="deleteTenantFailed" [attr.role]="deleteTenantFailed ? 'alert' : 'status'">
+    {{ deleteTenantMessage }}
+  </p>
+
+  <!-- Stats Cards -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-content">
+        <p class="stat-label">Total Tenants</p>
+        <p class="stat-value">{{ tenants.length }}</p>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-content">
+        <p class="stat-label">Active Tenants</p>
+        <p class="stat-value">{{ (tenants | filter: 'status' : 'active').length }}</p>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-content">
+        <p class="stat-label">Pending</p>
+        <p class="stat-value">{{ (tenants | filter: 'status' : 'pending').length }}</p>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-content">
+        <p class="stat-label">Total Balance</p>
+        <p class="stat-value" [class.negative]="totalBalance < 0">
+          ₱{{ Math.abs(totalBalance) | number: '1.2-2' }}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters & Search -->
+  <div class="filters-section">
+    <div class="search-box">
+      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+      </svg>
+      <input
+        type="text"
+        [(ngModel)]="searchQuery"
+        (input)="onSearch()"
+        placeholder="Search by name, email, room..."
+        class="search-input"
+      />
+    </div>
+
+    <select [(ngModel)]="filterStatus" (change)="onFilterChange()" class="filter-select" title="Filter tenants by status" aria-label="Filter tenants by status">
+      <option value="">All Status</option>
+      <option value="active">Active</option>
+      <option value="pending">Pending</option>
+      <option value="inactive">Inactive</option>
+    </select>
+
+    <select [(ngModel)]="sortBy" (change)="onSortChange()" class="filter-select" title="Sort tenants" aria-label="Sort tenants">
+      <option value="name">Sort by Name</option>
+      <option value="room">Sort by Room</option>
+      <option value="balance">Sort by Balance</option>
+      <option value="registered">Sort by Registered</option>
+    </select>
+  </div>
+
+  <!-- Tenants Table -->
+  <div class="table-container">
+    <table class="tenants-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Room</th>
+          <th>Lease Period</th>
+          <th>Rent</th>
+          <th>Balance</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let tenant of paginatedTenants" class="table-row">
+          <td class="cell-name">{{ tenant.name }}</td>
+          <td class="cell-email">{{ tenant.email }}</td>
+          <td class="cell-room">{{ tenant.roomNumber }}</td>
+          <td class="cell-lease">
+            <span *ngIf="tenant.leaseStatus === 'pending'; else leasePeriod">Lease terms pending</span>
+            <ng-template #leasePeriod>
+              {{ tenant.leaseStartDate | date: 'MMM dd, yyyy' }} - {{ tenant.leaseEndDate | date: 'MMM dd, yyyy' }}
+            </ng-template>
+          </td>
+          <td class="cell-rent">₱{{ tenant.rentAmount | number: '1.2-2' }}</td>
+          <td class="cell-balance" [class.positive]="tenant.balance >= 0" [class.negative]="tenant.balance < 0">
+            {{ tenant.balance >= 0 ? '₱' : '-₱' }}{{ Math.abs(tenant.balance) | number: '1.2-2' }}
+          </td>
+          <td class="cell-status">
+            <span class="status-badge" [class]="'status-' + tenant.status">
+              {{ tenant.status | uppercase }}
+            </span>
+          </td>
+          <td class="cell-actions">
+            <button type="button" (click)="viewTenant(tenant)" class="action-btn view-btn" title="View"
+              [attr.aria-label]="'View details for ' + tenant.name">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+              </svg>
+            </button>
+            <button type="button" (click)="editTenant(tenant)" class="action-btn edit-btn" title="Edit"
+              [attr.aria-label]="'Edit ' + tenant.name">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+              </svg>
+            </button>
+            <button type="button" (click)="openEvictionModal(tenant)" class="action-btn evict-btn" title="Issue Eviction Notice"
+              [attr.aria-label]="'Issue eviction notice to ' + tenant.name">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M18.364 18.364A9 9 0 005.636 5.636m12.728
+                     12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+              </svg>
+            </button>
+            <button type="button" (click)="deleteTenant(tenant.id)" class="action-btn delete-btn" title="Delete"
+              [attr.aria-label]="'Delete ' + tenant.name"
+              [disabled]="deletingTenantId !== null">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0
+                     01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1
+                     1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div *ngIf="paginatedTenants.length === 0" class="no-data">
+      <p>No tenants found</p>
+    </div>
+  </div>
+
+  <!-- Pagination -->
+  <div class="pagination" *ngIf="totalPages > 1">
+    <button
+      type="button"
+      (click)="previousPage()"
+      [disabled]="currentPage === 1"
+      class="pagination-btn"
+    >
+      Previous
+    </button>
+
+    <div class="pagination-info">
+      Page {{ currentPage }} of {{ totalPages }}
+    </div>
+
+    <button
+      type="button"
+      (click)="nextPage()"
+      [disabled]="currentPage === totalPages"
+      class="pagination-btn"
+    >
+      Next
+    </button>
+  </div>
+
+  <!-- Tenant Details Modal -->
+  <div *ngIf="selectedTenant && !isEditing" class="modal-overlay" (click)="closeModal()" (keydown.escape)="closeModal()">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="tenant-profile-title" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2 id="tenant-profile-title">Tenant Profile</h2>
+        <button type="button" (click)="closeModal()" class="close-btn" aria-label="Close tenant profile">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="profile-info">
+          <div class="info-row">
+            <span class="info-label">Name:</span>
+            <span class="info-value">{{ selectedTenant.name }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Email:</span>
+            <span class="info-value">{{ selectedTenant.email }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Phone:</span>
+            <span class="info-value">{{ selectedTenant.phone }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Room:</span>
+            <span class="info-value">{{ selectedTenant.roomNumber }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Rent Amount:</span>
+            <span class="info-value">₱{{ selectedTenant.rentAmount | number: '1.2-2' }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Lease Period:</span>
+            <span class="info-value">
+              {{ selectedTenant.leaseStatus === 'pending' ? 'Terms pending confirmation' : selectedTenant.leaseStartDate + ' to ' + selectedTenant.leaseEndDate }}
+            </span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Status:</span>
+            <span class="info-value">
+              <span class="status-badge" [class]="'status-' + selectedTenant.status">
+                {{ selectedTenant.status | uppercase }}
+              </span>
+            </span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Balance:</span>
+            <span class="info-value" [class.positive]="selectedTenant.balance >= 0" [class.negative]="selectedTenant.balance < 0">
+              {{ selectedTenant.balance >= 0 ? '₱' : '-₱' }}{{ Math.abs(selectedTenant.balance) | number: '1.2-2' }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tenant Modal (Add/Edit) -->
+  <app-tenant-modal
+    *ngIf="showAddModal"
+    [tenantForm]="tenantForm"
+    [isEditMode]="isEditing"
+    [tenant]="selectedTenant"
+    [rooms]="rooms"
+    (submit)="saveEdit()"
+    (cancel)="closeModal()">
+  </app-tenant-modal>
+
+  <!-- Eviction Notice Modal -->
+  <div *ngIf="showEvictionModal"
+    class="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-3 sm:px-4"
+    (click)="closeEvictionModal()"
+    (keydown.escape)="closeEvictionModal()">
+
+    <div class="bg-white rounded-xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-xl overflow-hidden
+                animate-[fadeSlideIn_0.25s_ease-out]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="eviction-modal-title"
+      (click)="$event.stopPropagation()">
+
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-gray-100 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-8 h-8 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M18.364 18.364A9 9 0 005.636 5.636m12.728
+                   12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+            </svg>
+          </div>
+          <h2 id="eviction-modal-title" class="text-base font-semibold text-gray-900 truncate">Issue Eviction Notice</h2>
+        </div>
+        <button type="button" (click)="closeEvictionModal()"
+          aria-label="Close eviction notice dialog"
+          class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors text-2xl leading-none shrink-0">
+          ×
+        </button>
+      </div>
+
+      <div class="overflow-y-auto flex-1 min-h-0">
+      <!-- Tenant Info Banner -->
+      <div class="mx-5 sm:mx-6 mt-5 px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg flex flex-wrap items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center
+                    text-sm font-semibold text-red-700 shrink-0">
+          {{ evictionTenant?.name?.charAt(0) }}
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-gray-800 break-words">{{ evictionTenant?.name }}</p>
+          <p class="text-xs text-gray-500 break-all">Room {{ evictionTenant?.roomNumber }} ·
+            {{ evictionTenant?.email }}</p>
+        </div>
+        <span class="ml-auto px-2.5 py-1 text-xs font-medium rounded-full shrink-0"
+          [class]="evictionTenant?.status === 'active'
+            ? 'bg-green-50 text-green-700'
+            : evictionTenant?.status === 'pending'
+              ? 'bg-yellow-50 text-yellow-700'
+              : 'bg-gray-100 text-gray-500'">
+          {{ evictionTenant?.status | uppercase }}
+        </span>
+      </div>
+
+      <!-- Form Body -->
+      <div class="px-5 sm:px-6 py-5 space-y-4">
+
+        <!-- Reason -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Reason for Eviction *
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+            <button type="button" *ngFor="let reason of evictionReasons"
+              (click)="evictionForm.reason = reason"
+              [attr.aria-pressed]="evictionForm.reason === reason"
+              class="px-3 py-2.5 text-xs border rounded-lg text-left transition-all duration-200"
+              [class]="evictionForm.reason === reason
+                ? 'border-red-600 bg-red-50 text-red-700 font-medium'
+                : 'border-gray-200 text-gray-600 hover:border-gray-300'">
+              {{ reason }}
+            </button>
+          </div>
+          <input type="text" [(ngModel)]="evictionForm.reason"
+            placeholder="Or type a custom reason..."
+            class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg
+                   text-gray-900 placeholder-gray-400 bg-white
+                   focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600
+                   transition-colors" />
+        </div>
+
+        <!-- Details -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Notice Details
+          </label>
+          <textarea [(ngModel)]="evictionForm.details" rows="3"
+            placeholder="Provide additional details or context for this eviction notice..."
+            class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg
+                   text-gray-900 placeholder-gray-400 bg-white resize-none
+                   focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600
+                   transition-colors">
+          </textarea>
+        </div>
+
+        <!-- Effective Date -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Compliance Deadline *
+          </label>
+          <input type="date" [(ngModel)]="evictionForm.effectiveDate"
+            [min]="today"
+            title="Compliance deadline"
+            aria-label="Compliance deadline"
+            class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg
+                   text-gray-900 bg-white
+                   focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600
+                   transition-colors" />
+        </div>
+
+        <!-- Send Via -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Send Notice Via
+          </label>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" *ngFor="let channel of safeNotifyChannels"
+              (click)="toggleChannel(channel.key)"
+              [attr.aria-pressed]="evictionForm.channels.includes(channel.key)"
+              class="flex items-center gap-2 px-3 py-2 text-xs border rounded-lg
+                     transition-all duration-200 font-medium"
+              [class]="evictionForm.channels.includes(channel.key)
+                ? 'border-red-600 bg-red-50 text-red-700'
+                : 'border-gray-200 text-gray-500 hover:border-gray-300'">
+              <div class="w-3.5 h-3.5 shrink-0" [innerHTML]="channel.icon" aria-hidden="true"></div>
+              {{ channel.label }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Warning Box -->
+        <div class="flex items-start gap-2.5 px-4 py-3 bg-yellow-50
+                    border border-yellow-200 rounded-lg">
+          <svg class="w-4 h-4 text-yellow-600 shrink-0 mt-0.5" fill="none"
+            stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0
+                 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464
+                 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+          <p class="text-xs text-yellow-700 leading-relaxed">
+            This notice is for record and notification purposes only.
+            Once issued, it cannot be revoked — a new record must be created to reverse it.
+          </p>
+        </div>
+
+      </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 px-5 sm:px-6 py-4 border-t border-gray-100 shrink-0">
+        <button type="button" (click)="closeEvictionModal()"
+          class="px-4 py-2.5 text-sm font-medium border border-gray-200 text-gray-600
+                 rounded-lg hover:bg-gray-50 transition-all duration-200">
+          Cancel
+        </button>
+        <button type="button" (click)="sendEvictionNotice()"
+          [disabled]="!evictionForm.reason || !evictionForm.effectiveDate"
+          class="px-4 py-2.5 text-sm font-medium bg-red-700 hover:bg-red-800
+                 disabled:opacity-40 disabled:cursor-not-allowed
+                 text-white rounded-lg active:scale-95 transition-all duration-200
+                 flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+          </svg>
+          Send Eviction Notice
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Success Toast -->
+  <div *ngIf="showEvictionToast"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-6 right-4 sm:right-6 left-4 sm:left-auto max-w-md bg-gray-900 text-white text-sm px-4 py-3
+           rounded-lg shadow-lg flex items-center gap-2 z-[9999]
+           animate-[fadeSlideUp_0.3s_ease-out]">
+    <svg class="w-4 h-4 text-green-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+    </svg>
+    <span class="break-words">Eviction notice issued to {{ evictionToastTenantName }}</span>
+  </div>
+
+</div>

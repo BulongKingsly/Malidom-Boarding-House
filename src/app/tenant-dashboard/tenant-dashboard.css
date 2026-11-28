@@ -1,0 +1,66 @@
+.tenant-dashboard-main {
+  background: linear-gradient(180deg, #f2f3ef 0%, #ecebe7 100%);
+  padding: 30px 24px 32px;
+  min-height: calc(100vh - 80px);
+}
+
+.tenant-dashboard-main .bg-white,
+.tenant-dashboard-main .rounded-xl,
+.tenant-dashboard-main .border-gray-200 {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.08);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.04);
+}
+
+.tenant-dashboard-main .rounded-xl {
+  border-radius: 18px;
+}
+
+.tenant-dashboard-main h2,
+.tenant-dashboard-main h3,
+.tenant-dashboard-main p,
+.tenant-dashboard-main span,
+.tenant-dashboard-main a,
+.tenant-dashboard-main button {
+  letter-spacing: -0.01em;
+}
+
+.tenant-dashboard-main h2 {
+  font-size: clamp(1.8rem, 2vw, 2.2rem);
+  color: #1f2937;
+  font-weight: 700;
+}
+
+.tenant-dashboard-main .bg-white:hover {
+  transform: translateY(-1px);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+aside {
+  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.04);
+}
+
+@media (max-width: 900px) {
+  .tenant-dashboard-main {
+    padding: 1.25rem !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .tenant-dashboard-main {
+    padding: 1rem !important;
+  }
+
+  .tenant-dashboard-main .grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media(max-width:430px){
+  .tenant-dashboard-main{padding:12px!important}
+  .tenant-dashboard-main h2{font-size:1.55rem}
+  .tenant-dashboard-main .grid{gap:12px!important}
+  .tenant-dashboard-main button,.tenant-dashboard-main a{min-height:44px}
+  .tenant-dashboard-main img,.tenant-dashboard-main table{max-width:100%}
+  .tenant-dashboard-main [class*="grid"]{min-width:0}
+}

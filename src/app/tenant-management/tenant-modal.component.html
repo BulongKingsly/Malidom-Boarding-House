@@ -1,0 +1,138 @@
+<div class="modal-overlay" (click)="onCancel()" (keydown.escape)="onCancel()">
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="tenant-modal-title" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h2 id="tenant-modal-title" class="modal-title">{{ isEditMode ? 'Edit Tenant' : 'Add New Tenant' }}</h2>
+      <button type="button" (click)="onCancel()" class="close-btn" aria-label="Close tenant form">×</button>
+    </div>
+    <div class="modal-body">
+      <form [formGroup]="tenantForm" (ngSubmit)="onSubmit()">
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" formControlName="name" placeholder="Enter tenant name" class="form-input" />
+          <div class="error" *ngIf="tenantForm.get('name')?.invalid && tenantForm.get('name')?.touched">
+            Name is required
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Email *</label>
+            <input type="email" formControlName="email" placeholder="Enter email" class="form-input" />
+            <div class="error" *ngIf="tenantForm.get('email')?.invalid && tenantForm.get('email')?.touched">
+              Valid email is required
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Phone *</label>
+            <input type="tel" formControlName="phone" placeholder="Enter phone number" class="form-input" />
+            <div class="error" *ngIf="tenantForm.get('phone')?.invalid && tenantForm.get('phone')?.touched">
+              Phone is required
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Choose a room *</label>
+          <p class="field-hint">Available rooms update automatically as rooms are added or assigned.</p>
+          <div class="room-grid" *ngIf="availableRooms.length; else noAvailableRooms">
+            <div
+              *ngFor="let room of availableRooms"
+              class="room-card"
+              [class.selected]="isSelected(room)"
+              [attr.aria-pressed]="isSelected(room)"
+              role="button"
+              tabindex="0"
+              (click)="selectRoom(room)"
+              (keydown.enter)="selectRoom(room)"
+              (keydown.space)="$event.preventDefault(); selectRoom(room)">
+              <img *ngIf="room.imageUrl" [src]="room.imageUrl" [alt]="'Room ' + room.number" />
+              <span *ngIf="!room.imageUrl" class="room-image-placeholder" aria-hidden="true">Room</span>
+              <span class="room-card-details">
+                <strong>Room {{ room.number }}</strong>
+                <small>{{ room.roomType || 'Single' }} · {{ getRoomCapacity(room) }} guests</small>
+                <small>
+                  {{ getRoomRentLabel(room) }} ₱{{ getRoomRent(room) | number: '1.0-0' }} / month
+                </small>
+              </span>
+              <span *ngIf="isSelected(room)" class="room-selected-mark" aria-hidden="true">✓</span>
+            </div>
+          </div>
+          <ng-template #noAvailableRooms>
+            <div class="room-empty-state">
+              <strong>No rooms are currently available</strong>
+              <span>Add a vacant room from the dashboard before creating a tenant.</span>
+            </div>
+          </ng-template>
+          <div class="error" *ngIf="tenantForm.get('roomNumber')?.invalid && tenantForm.get('roomNumber')?.touched">
+            Room number is required
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Room Type</label>
+            <input [value]="tenantForm.get('roomType')?.value || 'Select a room first'"
+              readonly class="form-input" title="Selected room type" aria-label="Selected room type" />
+          </div>
+          <div class="form-group">
+            <label>Number of Occupants *</label>
+            <input type="number" formControlName="numberOfOccupants" min="1" class="form-input" title="Number of occupants" aria-label="Number of occupants" />
+          </div>
+          <div class="form-group">
+            <label>Lease Type *</label>
+            <select formControlName="leaseType" class="form-input" title="Lease type" aria-label="Lease type">
+              <option *ngFor="let type of leaseTypes" [value]="type">{{ type }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Rent Amount *</label>
+            <input type="number" formControlName="rentAmount" placeholder="Enter rent amount" class="form-input" />
+            <div class="error" *ngIf="tenantForm.get('rentAmount')?.invalid && tenantForm.get('rentAmount')?.touched">
+              Valid rent amount is required
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Status *</label>
+            <select formControlName="status" class="form-input" title="Tenant status" aria-label="Tenant status">
+              <option value="active">Active</option>
+              <option value="pending">Pending</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Lease Start Date *</label>
+            <input type="date" formControlName="leaseStartDate" class="form-input" title="Lease start date" aria-label="Lease start date" />
+            <div class="error" *ngIf="tenantForm.get('leaseStartDate')?.invalid && tenantForm.get('leaseStartDate')?.touched">
+              Start date is required
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Lease End Date *</label>
+            <input type="date" formControlName="leaseEndDate" class="form-input" title="Lease end date" aria-label="Lease end date" />
+            <div class="error" *ngIf="tenantForm.get('leaseEndDate')?.invalid && tenantForm.get('leaseEndDate')?.touched">
+              End date is required
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Balance</label>
+          <input type="number" formControlName="balance" placeholder="Tenant balance" class="form-input" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" (click)="onCancel()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" [disabled]="!tenantForm.valid || availableRooms.length === 0" class="btn btn-primary">
+            {{ isEditMode ? 'Update' : 'Add' }} Tenant
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

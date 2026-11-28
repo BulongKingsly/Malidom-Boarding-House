@@ -1,0 +1,7 @@
+﻿:host { display: block; }
+.page-shell{min-width:0}
+@media(max-width:430px){
+  :host{overflow-x:hidden}
+  button,label,input{touch-action:manipulation}
+  dd,dt,h1,h2,p,span{overflow-wrap:anywhere}
+}

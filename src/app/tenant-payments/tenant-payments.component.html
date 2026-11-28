@@ -1,0 +1,255 @@
+<div class="tenant-payments-page max-w-3xl mx-auto space-y-5">
+  <header class="page-header-card">
+    <p class="eyebrow">Tenant</p>
+    <h1 class="page-title">Pay bill</h1>
+    <p class="page-subtitle">Submit a payment for selected bills or add account credit. External payment methods require proof and remain pending until verified by an administrator.</p>
+  </header>
+
+  <form class="payment-form-card section-card" (ngSubmit)="submitPayment()">
+    <div class="space-y-5">
+      <div *ngIf="paymentMessage" role="status"
+        class="rounded-xl border px-4 py-3 text-sm"
+        [class.border-green-200]="paymentActionSucceeded"
+        [class.bg-green-50]="paymentActionSucceeded"
+        [class.text-green-800]="paymentActionSucceeded"
+        [class.border-red-200]="!paymentActionSucceeded"
+        [class.bg-red-50]="!paymentActionSucceeded"
+        [class.text-red-800]="!paymentActionSucceeded">
+        {{ paymentMessage }}
+      </div>
+
+      <div *ngIf="tenantId" class="summary-strip">
+        <div>
+          <span class="summary-label">Balance due</span>
+          <strong class="summary-value">₱{{ amountDue | number:'1.2-2' }}</strong>
+        </div>
+        <div *ngIf="accountCredit > 0">
+          <span class="summary-label">Available credit</span>
+          <strong class="summary-value">₱{{ accountCredit | number:'1.2-2' }}</strong>
+        </div>
+      </div>
+
+      <p *ngIf="!paymentSettingsLoaded" class="notice-card" role="status">
+        Loading available payment methods…
+      </p>
+      <p *ngIf="paymentSettingsLoadError" class="notice-card notice-warning" role="alert">
+        {{ paymentSettingsLoadError }}
+      </p>
+      <p *ngIf="paymentSettingsLoaded && enabledPaymentSettings.length === 0 && !paymentSettingsLoadError"
+        class="notice-card notice-warning" role="status">
+        The administrator has not configured GCash or Bank Transfer yet. Contact the administrator for payment instructions.
+        Account Credit may still be used for bills when available.
+      </p>
+      <p *ngIf="paymentSettingsLoaded && enabledPaymentSettings.length > 0 &&
+          !gcashEnabled && !paymentSettingsLoadError"
+        class="notice-card notice-warning" role="status">
+        GCash is unavailable because the administrator has not enabled or configured it.
+      </p>
+
+      <div>
+        <label class="field-label">Payment selection</label>
+        <div class="segmented-control">
+          <button type="button" (click)="setPaymentTarget('bills')"
+            class="segment-btn"
+            [class.active]="paymentTarget === 'bills'">
+            Bills
+          </button>
+          <button type="button" (click)="setPaymentTarget('credit')"
+            class="segment-btn"
+            [class.active]="paymentTarget === 'credit'">
+            Credit
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="paymentTarget === 'bills'" class="space-y-2">
+        <label class="field-label">Select bills</label>
+        <div *ngIf="payableBills.length === 0" class="notice-card">
+          No unpaid or partially paid bills.
+        </div>
+        <div *ngIf="payableBills.length > 0" class="bill-dropdown">
+          <button type="button"
+            class="bill-dropdown-trigger"
+            aria-label="Select bills to pay"
+            [attr.aria-expanded]="billDropdownOpen"
+            (click)="toggleBillDropdown()">
+            <span>{{ billSelectionLabel }}</span>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"
+              class="shrink-0 transition-transform duration-150" [class.rotate-180]="billDropdownOpen">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.5"
+                stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div *ngIf="billDropdownOpen" class="bill-dropdown-menu">
+            <label class="bill-dropdown-option bill-dropdown-all">
+              <input type="checkbox"
+                [checked]="allBillsSelected"
+                (change)="allBillsSelected ? clearBillSelection() : selectAllBills()" />
+              <span class="flex-1">
+                <span class="block font-medium">Select all</span>
+              </span>
+            </label>
+            <label *ngFor="let bill of payableBills" class="bill-dropdown-option">
+              <input type="checkbox"
+                [checked]="selectedBillIds.has(bill.id)"
+                (change)="toggleBill(bill)" />
+              <span class="flex-1">
+                <span class="block font-medium text-gray-800">{{ billCategoryLabel(bill) }}</span>
+                <span class="block text-xs text-gray-500 leading-relaxed mt-0.5">
+                  Due {{ bill.dueDate | date:'mediumDate' }} · Original ₱{{ billOriginalAmount(bill) | number:'1.2-2' }} · Surcharge ₱{{ billSurcharge(bill) | number:'1.2-2' }} · Total ₱{{ billTotalDue(bill) | number:'1.2-2' }} · Balance ₱{{ billBalance(bill) | number:'1.2-2' }}
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label for="paymentAmount" class="field-label">Amount</label>
+        <div class="amount-wrap">
+          <span class="amount-prefix">₱</span>
+          <input id="paymentAmount" type="number" [(ngModel)]="amount" (ngModelChange)="onAmountChange($event)"
+            name="amount" min="0.01" class="field-control amount-input" />
+        </div>
+      </div>
+
+      <div>
+        <label for="paymentMethod" class="field-label">Payment method</label>
+        <select id="paymentMethod" [(ngModel)]="selectedMethod" name="method"
+          [disabled]="!paymentSettingsLoaded || paymentMethods.length === 0"
+          class="field-control">
+          <option *ngFor="let method of paymentMethods" [value]="method">{{ method }}</option>
+        </select>
+      </div>
+
+      <section *ngIf="selectedPaymentMethodSettings as method" class="payment-method-details" aria-live="polite">
+        <div class="method-head">
+          <h2>{{ method.id === 'gcash' ? 'GCash Payment Details' : 'Bank Transfer Details' }}</h2>
+          <p class="help-text m-0">Use the details below to complete your payment.</p>
+        </div>
+
+        <button *ngIf="method.qrImageUrl; else noPaymentQr"
+          type="button" class="payment-qr-open"
+          [attr.aria-label]="'Enlarge ' + (method.id === 'gcash' ? 'GCash' : 'Bank') + ' QR code'"
+          (click)="openPaymentQr(method)">
+          <img [src]="method.qrImageUrl"
+            [alt]="(method.id === 'gcash' ? 'GCash' : 'Bank') + ' payment QR code'" />
+          <span>Click to enlarge</span>
+        </button>
+        <ng-template #noPaymentQr>
+          <p class="payment-qr-missing">No QR code is available. Use the account details below.</p>
+        </ng-template>
+
+        <dl *ngIf="method.id === 'gcash'; else bankPaymentDetails" class="detail-grid">
+          <div><dt>Account name</dt><dd>{{ method.accountName }}</dd></div>
+          <div><dt>Mobile number</dt><dd>{{ method.mobileNumber }}</dd></div>
+        </dl>
+        <ng-template #bankPaymentDetails>
+          <dl class="detail-grid">
+            <div><dt>Bank name</dt><dd>{{ method.bankName }}</dd></div>
+            <div><dt>Account holder</dt><dd>{{ method.accountHolderName }}</dd></div>
+            <div><dt>Account number</dt><dd>{{ method.accountNumber }}</dd></div>
+          </dl>
+        </ng-template>
+
+        <p *ngIf="method.instructions" class="payment-instructions">
+          <strong>Instructions</strong>
+          <span>{{ method.instructions }}</span>
+        </p>
+      </section>
+
+      <div *ngIf="requiresPaymentProof" class="payment-proof-upload">
+        <label for="paymentProofPhoto" class="field-label mb-1">
+          Proof of payment photo <span class="normal-case tracking-normal font-medium text-gray-500">(required)</span>
+        </label>
+        <input id="paymentProofPhoto" type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-describedby="paymentProofHelp"
+          [disabled]="paymentSubmitting"
+          (change)="onPaymentProofSelected($event)" />
+        <p id="paymentProofHelp">PNG, JPG, JPEG, or WEBP; maximum 5 MB.</p>
+        <div *ngIf="paymentProofPreviewUrl" class="payment-proof-preview">
+          <img [src]="paymentProofPreviewUrl" alt="Selected proof of payment preview" />
+          <button type="button" [disabled]="paymentSubmitting" (click)="removePaymentProof()">Remove photo</button>
+        </div>
+      </div>
+      <p *ngIf="selectedMethod === 'Account Credit'" class="notice-card">
+        Account Credit payments do not require proof of payment.
+      </p>
+
+      <div *ngIf="requiresPaymentProof">
+        <label for="transactionReference" class="field-label">Transaction reference number</label>
+        <input id="transactionReference" type="text" [(ngModel)]="transactionReference"
+          name="transactionReference" maxlength="100" autocomplete="off"
+          [disabled]="paymentSubmitting" class="field-control" />
+      </div>
+
+      <p *ngIf="paymentTarget === 'bills' && hasPendingPaymentForSelection"
+        class="notice-card notice-warning" role="status">
+        One or more selected bills already have a payment awaiting verification.
+      </p>
+
+      <div>
+        <label for="paymentDate" class="field-label">Payment date</label>
+        <input id="paymentDate" type="date" [(ngModel)]="paymentDate" name="paymentDate" class="field-control" />
+      </div>
+
+      <button type="submit"
+        [disabled]="!tenantId || !paymentSettingsLoaded || !selectedMethod || amount <= 0 ||
+          (requiresPaymentProof && (!paymentProofFile || !transactionReference.trim())) ||
+          (paymentTarget === 'bills' && hasPendingPaymentForSelection) || paymentSubmitting"
+        class="primary-submit-btn">
+        {{ paymentSubmitting ? 'Submitting…' : 'Pay now' }}
+      </button>
+    </div>
+  </form>
+
+  <section *ngIf="paymentSubmissions.length" class="section-card payment-submission-history"
+    aria-labelledby="payment-submissions-heading">
+    <div class="section-header mb-4">
+      <h2 id="payment-submissions-heading" class="section-title">Payment submission history</h2>
+      <p class="section-copy">Track submitted proofs and their verification status.</p>
+    </div>
+    <article *ngFor="let submission of paymentSubmissions" class="submission-card">
+      <div class="payment-submission-history-heading">
+        <strong [class.pending]="submission.status === 'PENDING_VERIFICATION'"
+          [class.verified]="submission.status === 'VERIFIED'"
+          [class.rejected]="submission.status === 'REJECTED'">
+          {{ paymentSubmissionStatusLabel(submission.status) }}
+        </strong>
+        <span>₱{{ submission.amount | number:'1.2-2' }} · {{ submission.method }}</span>
+      </div>
+      <p *ngIf="submission.billCategories.length">Bill: {{ submission.billCategories.join(', ') }}</p>
+      <p>Reference: {{ submission.transactionReference }}</p>
+      <p>Payment date: {{ submission.paymentDate | date:'mediumDate' }}</p>
+      <p>Submitted: {{ submittedAtForDisplay(submission.submittedAt) | date:'medium' }}</p>
+      <p *ngIf="submission.status === 'REJECTED' && submission.rejectionReason" class="rejection-text">
+        Rejection reason: {{ submission.rejectionReason }}
+      </p>
+      <a [href]="submission.proofImageUrl" target="_blank" rel="noopener noreferrer" class="proof-link">
+        View submitted proof
+      </a>
+    </article>
+  </section>
+
+  <div *ngIf="qrImageDialogUrl as imageUrl"
+    class="payment-qr-lightbox" role="dialog" aria-modal="true"
+    aria-label="Enlarged payment QR code" tabindex="-1"
+    (click)="closePaymentQr()" (keydown.escape)="closePaymentQr()">
+    <div class="payment-qr-lightbox-content" (click)="$event.stopPropagation()">
+      <div class="payment-qr-lightbox-controls">
+        <button type="button" aria-label="Zoom out" [disabled]="qrImageZoom <= 0.5"
+          (click)="zoomPaymentQr(-0.25)">−</button>
+        <span>{{ qrImageZoom * 100 | number:'1.0-0' }}%</span>
+        <button type="button" aria-label="Zoom in" [disabled]="qrImageZoom >= 3"
+          (click)="zoomPaymentQr(0.25)">+</button>
+        <button type="button" (click)="resetPaymentQrZoom()">Reset</button>
+        <button type="button" aria-label="Close enlarged QR code" (click)="closePaymentQr()">×</button>
+      </div>
+      <div class="payment-qr-lightbox-viewport">
+        <img [src]="imageUrl" [alt]="qrImageDialogAlt"
+          [style.transform]="'scale(' + qrImageZoom + ')'" />
+      </div>
+    </div>
+  </div>
+</div>

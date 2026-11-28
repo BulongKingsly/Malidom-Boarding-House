@@ -1,0 +1,691 @@
+<div class="min-h-screen bg-gray-50 flex flex-col">
+
+  <!-- Top Navbar -->
+  <nav class="bg-red-700 px-4 sm:px-6 h-14 flex items-center justify-between fixed top-0 left-0 right-0 z-50">
+    <div class="flex items-center gap-3 min-w-0">
+      <!-- Hamburger -->
+      <button (click)="sidebarOpen = !sidebarOpen"
+        class="text-white/95 hover:text-white hover:bg-white/10 rounded-lg transition-colors p-2 -ml-1"
+        type="button"
+        title="Toggle sidebar"
+        aria-label="Toggle sidebar">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      <div class="min-w-0">
+        <h1 class="text-white font-semibold text-sm sm:text-[0.95rem] tracking-wide truncate">Malidom Boarding House</h1>
+        <p class="text-red-100/80 text-[11px] tracking-[0.12em] uppercase hidden sm:block">Management System</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Notification Bell -->
+      <app-notification-bell></app-notification-bell>
+
+      <!-- Avatar Dropdown -->
+      <div #accountMenu class="relative">
+        <button type="button" (click)="dropdownOpen = !dropdownOpen"
+          aria-label="Account menu"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="dropdownOpen"
+          class="flex items-center gap-2 text-white/95 hover:text-white hover:bg-white/10 rounded-lg pl-1.5 pr-2 py-1.5 transition-colors">
+          <div class="w-8 h-8 rounded-full bg-white/15 border border-white/25
+                      flex items-center justify-center text-xs font-semibold">
+            {{ adminInitials }}
+          </div>
+          <span class="text-sm font-medium hidden md:inline max-w-[10rem] truncate">{{ adminName }}</span>
+          <svg class="w-4 h-4 transition-transform duration-200 opacity-90"
+            [class]="dropdownOpen ? 'rotate-180' : ''"
+            fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <!-- Dropdown Menu -->
+        <div *ngIf="dropdownOpen"
+          role="menu"
+          class="absolute right-0 mt-2 w-48 max-w-[calc(100vw-1.5rem)] bg-white border border-gray-200/80 rounded-xl
+                 shadow-lg shadow-gray-900/5 py-1.5 z-50 animate-[fadeSlideIn_0.18s_ease-out]">
+          <a routerLink="/admin/profile" (click)="dropdownOpen = false" role="menuitem"
+            class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 cursor-pointer">
+            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+            Profile
+          </a>
+          <a routerLink="/admin/settings" (click)="dropdownOpen = false" role="menuitem"
+            class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 cursor-pointer">
+            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0
+                   002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0
+                   001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0
+                   00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0
+                   00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0
+                   00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0
+                   00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0
+                   001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+            Settings
+          </a>
+          <div class="border-t border-gray-100 my-1.5"></div>
+          <button type="button" (click)="logout()" role="menuitem"
+            class="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-red-700 font-medium
+                   hover:bg-red-50 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0
+                   01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+            </svg>
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="flex pt-14">
+
+    <div *ngIf="sidebarOpen" class="fixed inset-x-0 top-14 bottom-0 z-30 bg-slate-900/40 lg:hidden" (click)="sidebarOpen = false" aria-hidden="true"></div>
+
+    <!-- Sidebar -->
+    <aside class="fixed left-0 top-14 h-[calc(100vh-3.5rem)] bg-white/95 border-r border-gray-200/80
+                  flex flex-col transition-transform duration-300 ease-in-out z-40 overflow-y-auto overflow-x-hidden backdrop-blur-sm w-60 lg:overflow-hidden lg:translate-x-0 lg:transition-all"
+      [class.translate-x-0]="sidebarOpen"
+      [class.-translate-x-full]="!sidebarOpen"
+      [class.lg:w-60]="sidebarOpen"
+      [class.lg:w-16]="!sidebarOpen">
+
+      <nav class="flex-1 py-3 px-2 overflow-y-auto">
+        <ng-container *ngFor="let item of safeNavItems">
+          <a (click)="onNavItemClick(item.key)"
+            [routerLink]="item.route"
+            [attr.aria-label]="item.label + (getBadgeCount(item.key) ? ', ' + getBadgeCount(item.key) + ' items' : '')"
+            [attr.title]="!sidebarOpen && getBadgeCount(item.key) ? item.label + ': ' + getBadgeCount(item.key) : (!sidebarOpen ? item.label : null)"
+            class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer
+                   transition-all duration-150"
+            [class]="activeNav === item.key
+              ? 'bg-red-50/90 text-red-700 shadow-sm shadow-red-100/50 ring-1 ring-red-100'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'">
+
+            <div class="shrink-0 w-5 h-5" [class.text-red-600]="activeNav === item.key" [innerHTML]="item.icon"></div>
+
+            <span class="text-sm font-medium whitespace-nowrap transition-all duration-200 flex-1 min-w-0 truncate"
+              [class]="sidebarOpen ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden'">
+              {{ item.label }}
+            </span>
+
+            <span *ngIf="sidebarOpen && getBadgeCount(item.key) > 0"
+              class="min-w-[1.35rem] h-[1.35rem] px-1.5 rounded-full bg-red-100 text-red-700
+                     text-[11px] font-semibold flex items-center justify-center">
+              {{ getBadgeCount(item.key) > 99 ? '99+' : getBadgeCount(item.key) }}
+            </span>
+            <span *ngIf="!sidebarOpen && getBadgeCount(item.key) > 0"
+              class="absolute right-1.5 top-1.5 min-w-4 h-4 px-1 rounded-full bg-red-700
+                     text-white text-[9px] font-semibold flex items-center justify-center ring-2 ring-white">
+              {{ getBadgeCount(item.key) > 9 ? '9+' : getBadgeCount(item.key) }}
+            </span>
+
+            <svg *ngIf="sidebarOpen && item.children?.length"
+              class="w-4 h-4 shrink-0 text-slate-400 transition-transform duration-200"
+              [class.rotate-90]="expandedNav[item.key]"
+              [class.text-red-500]="activeNav === item.key"
+              fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+
+            <span *ngIf="activeNav === item.key"
+              class="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full bg-red-600"
+              aria-hidden="true"></span>
+          </a>
+
+          <div *ngIf="sidebarOpen && item.children?.length && expandedNav[item.key]"
+            class="mt-1 mb-2 ml-5 pl-3 border-l border-slate-200/80 space-y-0.5">
+            <a *ngFor="let child of item.children"
+              [routerLink]="item.route"
+              [fragment]="child.fragment"
+              (click)="onBillingSectionClick(child.fragment, $event)"
+              class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer
+                     transition-colors duration-150"
+              [class]="activeNav === item.key && activeBillingSection === child.fragment
+                ? 'bg-red-50 text-red-700'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
+                [class]="activeNav === item.key && activeBillingSection === child.fragment ? 'bg-red-600' : 'bg-slate-300'"></span>
+              <span class="truncate leading-snug">{{ child.label }}</span>
+            </a>
+          </div>
+        </ng-container>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="px-2 py-3 border-t border-gray-100/80">
+        <div class="flex items-center gap-3 px-2.5 py-2 rounded-xl bg-slate-50/70">
+          <div class="w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center
+                      text-xs font-semibold shrink-0 ring-1 ring-red-100">
+            {{ adminInitials }}
+          </div>
+          <div class="transition-all duration-200 overflow-hidden min-w-0"
+            [class]="sidebarOpen ? 'opacity-100 w-auto' : 'opacity-0 w-0'">
+            <p class="text-xs font-semibold text-gray-800 whitespace-nowrap truncate">{{ adminName }}</p>
+            <p class="text-[11px] text-gray-500 whitespace-nowrap">Administrator</p>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- Main Content -->
+    <main class="dashboard-main flex-1 min-w-0 transition-all duration-300 ease-in-out bg-[var(--app-bg)] ml-0"
+      [class.lg:ml-60]="sidebarOpen"
+      [class.lg:ml-16]="!sidebarOpen">
+
+      <!-- Router Outlet for child routes -->
+      <router-outlet></router-outlet>
+
+      <!-- Dashboard Content (shown when on /admin route) -->
+      <div *ngIf="!isChildRoute" class="dashboard-page p-4 sm:p-6 lg:p-8">
+
+        <!-- Page Header -->
+        <div class="mb-6 sm:mb-8">
+          <h2 class="text-2xl sm:text-[1.75rem] font-semibold text-gray-900 tracking-tight">Dashboard</h2>
+          <p class="text-sm text-gray-500 mt-1.5">{{ today | date:'fullDate' }} <span class="text-gray-300 mx-1">·</span> Welcome back, <span class="font-medium text-gray-700">{{ adminName }}</span></p>
+        </div>
+
+      <!-- Status Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+
+        <div *ngFor="let card of statusCards"
+          class="ui-card p-5 hover:shadow-md transition-shadow duration-200">
+          <div class="flex items-start justify-between mb-3 gap-3">
+            <p class="ui-eyebrow">
+              {{ card.label }}
+            </p>
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              [class]="card.iconBg">
+              <div class="w-4 h-4" [class]="card.iconColor" [innerHTML]="card.icon"></div>
+            </div>
+          </div>
+          <p class="text-2xl sm:text-[1.65rem] font-semibold tracking-tight mb-1" [class]="card.valueColor">
+            {{ card.value }}
+          </p>
+          <p class="text-xs text-gray-500">{{ card.sub }}</p>
+        </div>
+
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="mb-6">
+        <p class="ui-eyebrow mb-3">Quick Actions</p>
+        <div class="flex gap-3 flex-wrap">
+          <button type="button" *ngFor="let action of safeQuickActions"
+            (click)="onQuickAction(action.key)"
+            class="inline-flex items-center gap-2.5 px-4 py-2.5 bg-white border border-gray-200/90
+                   rounded-xl text-sm font-medium text-gray-700 shadow-sm shadow-gray-900/[0.02]
+                   hover:bg-gray-50 hover:border-gray-300 hover:text-gray-900
+                   active:scale-[0.98] transition-all duration-150">
+            <div class="w-4 h-4 text-red-700" [innerHTML]="action.icon"></div>
+            {{ action.label }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Activity Feed + Room Occupancy -->
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+
+        <!-- Activity Feed -->
+        <div class="xl:col-span-2 ui-card p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="ui-section-title">Recent Activity</h3>
+              <p class="text-xs text-gray-500 mt-0.5">Latest updates across the property</p>
+            </div>
+          </div>
+
+          <div *ngIf="recentActivities.length > 0"
+            class="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto overscroll-contain pr-1"
+            aria-label="Recent activity list">
+            <button
+              *ngFor="let activity of recentActivities"
+              type="button"
+              (click)="openRecentActivity(activity)"
+              class="flex w-full items-start gap-3 py-3.5 text-left transition-colors rounded-lg px-2 -mx-2"
+              [class.hover:bg-slate-50]="activity.link"
+              [class.cursor-default]="!activity.link"
+            >
+              <span
+                class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white"
+                [class.bg-red-600]="!activity.read"
+                [class.bg-gray-200]="activity.read"
+              ></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium text-gray-900 break-words">{{ activity.title }}</span>
+                <span class="mt-0.5 block text-sm text-gray-600 break-words">{{ activity.message }}</span>
+                <span class="mt-1.5 block text-xs text-gray-400">{{ timeAgo(activity.createdAt) }}</span>
+              </span>
+            </button>
+          </div>
+
+          <div *ngIf="recentActivities.length === 0" class="ui-empty py-10">
+            <p class="ui-empty-title">No recent activity</p>
+            <p class="text-sm">New events and updates will appear here.</p>
+          </div>
+        </div>
+
+        <!-- Room Occupancy -->
+          <div class="ui-card p-5 sm:p-6">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-4">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-700">Property inventory</p>
+                <h3 class="ui-section-title mt-1">Room occupancy</h3>
+                <p class="text-xs text-gray-500 mt-1">Monitor availability, open room details, and manage inventory actions from one place.</p>
+              </div>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Room inventory actions">
+                <button type="button" (click)="openAddRoom()" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200">
+                  <span aria-hidden="true">+</span> Add room
+                </button>
+                <button type="button" (click)="showRemoveRoom = true" class="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200">
+                  Remove room
+                </button>
+              </div>
+            </div>
+
+            <div class="occupancy-summary" aria-label="Room occupancy summary">
+              <div class="flex items-center justify-between gap-3 text-xs text-gray-500 mb-2">
+                <span>Occupied rooms</span>
+                <span class="font-semibold text-gray-800">{{ occupiedRoomCount }} / {{ rooms.length }} rooms</span>
+              </div>
+              <div class="occupancy-track" role="progressbar"
+                [attr.aria-valuenow]="occupancyPercentage" aria-valuemin="0" aria-valuemax="100"
+                [attr.aria-label]="occupiedRoomCount + ' of ' + rooms.length + ' rooms occupied'">
+                <div class="occupancy-fill" [style.width.%]="occupancyPercentage"></div>
+              </div>
+              <p class="mt-2 text-xs text-gray-500">{{ occupancyPercentage | number:'1.0-0' }}% occupied · {{ vacantRoomCount }} available · {{ maintenanceRoomCount }} in maintenance</p>
+            </div>
+
+            <div class="room-legend" aria-label="Room status legend">
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-red-700" aria-hidden="true"></span>
+                  <span class="text-gray-600">Occupied</span>
+                </div>
+                <span class="font-medium text-gray-800">{{ occupiedRoomCount }}</span>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-green-500" aria-hidden="true"></span>
+                  <span class="text-gray-600">Available</span>
+                </div>
+                <span class="font-medium text-gray-800">{{ vacantRoomCount }}</span>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-yellow-400" aria-hidden="true"></span>
+                  <span class="text-gray-600">Under maintenance</span>
+                </div>
+                <span class="font-medium text-gray-800">{{ maintenanceRoomCount }}</span>
+              </div>
+            </div>
+
+            <div class="room-tiles max-h-96 overflow-y-auto overscroll-contain" aria-label="Room list" role="list">
+              <button *ngFor="let room of rooms"
+                type="button"
+                role="listitem"
+                class="room-tile"
+                [class.room-occupied]="getDashboardRoomStatus(room) === 'occupied'"
+                [class.room-vacant]="getDashboardRoomStatus(room) === 'vacant'"
+                [class.room-maintenance]="getDashboardRoomStatus(room) === 'maintenance'"
+                (click)="openRoomDetails(room)"
+                [attr.aria-label]="'Open details for room ' + room.number + ', ' + (getDashboardRoomStatus(room) === 'vacant' ? 'available' : getDashboardRoomStatus(room))"
+                [title]="'Room ' + room.number + ' · ' + (getDashboardRoomStatus(room) === 'vacant' ? 'Available' : getDashboardRoomStatus(room))">
+                <img *ngIf="getRoomPhotos(room)[0] as roomImage" class="room-tile-image"
+                  [src]="roomImage" [alt]="'Room ' + room.number + ' photo'" />
+                <span *ngIf="!getRoomPhotos(room).length" class="room-tile-placeholder" aria-hidden="true">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                      d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6"/>
+                  </svg>
+                </span>
+                <span class="room-tile-copy">
+                  <strong>Room {{ room.number }}</strong>
+                  <small>{{ room.roomType || 'Room' }} · ₱{{ (room.monthlyRent || 0) | number:'1.0-2' }}/mo</small>
+                  <small>Deposit: ₱{{ (room.securityDepositAmount || 0) | number:'1.0-2' }}</small>
+                  <span class="room-tile-status"
+                    [class.vacant]="getDashboardRoomStatus(room) === 'vacant'"
+                    [class.occupied]="getDashboardRoomStatus(room) === 'occupied'"
+                    [class.maintenance]="getDashboardRoomStatus(room) === 'maintenance'">
+                    {{ getDashboardRoomStatus(room) === 'vacant' ? 'Available' : (getDashboardRoomStatus(room) | titlecase) }}
+                  </span>
+                </span>
+              </button>
+              <div *ngIf="!rooms.length" class="room-tiles-empty ui-empty" role="status">
+                <p class="ui-empty-title">No rooms in inventory yet</p>
+                <p class="text-sm">Use <strong>Add room</strong> to create the first room.</p>
+              </div>
+            </div>
+
+        <div *ngIf="showAddRoom" class="room-modal-backdrop" (click)="closeAddRoom()">
+          <section class="room-modal" role="dialog" aria-modal="true"
+            aria-labelledby="add-room-title" aria-describedby="add-room-subtitle add-room-help"
+            (click)="$event.stopPropagation()">
+            <header class="room-modal-header">
+              <div>
+                <p class="room-modal-eyebrow">Property inventory</p>
+                <h3 id="add-room-title">Add a room</h3>
+                <p id="add-room-subtitle" class="room-modal-subtitle">Create a room profile that becomes available for tenant assignment immediately after saving.</p>
+              </div>
+              <button type="button" class="room-modal-close" aria-label="Close add room dialog"
+                (click)="closeAddRoom()">×</button>
+            </header>
+            <div class="room-modal-body">
+              <p id="add-room-help" class="room-modal-help">Fields marked <b>*</b> are required. Photos are optional and compressed before upload.</p>
+
+              <div class="room-form-grid">
+                <label for="add-room-number">
+                  <span>Room number <b aria-hidden="true">*</b></span>
+                  <input id="add-room-number" [(ngModel)]="newRoom.number" name="roomNumber" type="number"
+                    min="1" step="1" inputmode="numeric" placeholder="e.g. 301" aria-required="true"
+                    [attr.aria-invalid]="!!roomFormError" />
+                  <small>Use a positive room number that is not already in inventory.</small>
+                </label>
+
+                <label for="add-room-type">
+                  <span>Room type</span>
+                  <select id="add-room-type" [(ngModel)]="newRoom.roomType" name="roomType"
+                    (ngModelChange)="updateNewRoomType()" aria-describedby="add-room-capacity-help">
+                    <option *ngFor="let type of roomTypeOptions" [ngValue]="type">{{ type }}</option>
+                  </select>
+                  <small>Single rooms are limited to one occupant.</small>
+                </label>
+
+                <label for="add-room-capacity">
+                  <span>Maximum occupants</span>
+                  <input id="add-room-capacity" [(ngModel)]="newRoom.maxOccupancyCapacity" name="capacity"
+                    type="number" min="1" step="1" [disabled]="newRoom.roomType === 'Single'"
+                    aria-describedby="add-room-capacity-help" />
+                  <small id="add-room-capacity-help">{{ newRoom.roomType === 'Single' ? 'Capacity is fixed to 1 for Single rooms.' : 'Set the maximum number of occupants allowed for this room.' }}</small>
+                </label>
+
+                <label for="add-room-rent">
+                  <span>Total monthly rent for room (₱)</span>
+                  <input id="add-room-rent" [(ngModel)]="newRoom.monthlyRent" name="monthlyRent"
+                    type="number" min="0" step="100" inputmode="decimal" aria-describedby="add-room-rent-help" />
+                  <small id="add-room-rent-help">Enter the agreed total. Shared rent is split among current occupants; Single rooms and Suites have one room-level charge.</small>
+                </label>
+
+                <label for="add-room-deposit">
+                  <span>Total security deposit for room (₱)</span>
+                  <input id="add-room-deposit" [(ngModel)]="newRoom.securityDepositAmount" name="securityDepositAmount"
+                    type="number" min="0" step="100" inputmode="decimal" aria-describedby="add-room-deposit-help" />
+                  <small id="add-room-deposit-help">Shared room deposits are divided among current occupants when the lease is confirmed. Single rooms and Suites have one room-level deposit.</small>
+                </label>
+
+                <div class="room-photo-field" aria-labelledby="add-room-photos-label">
+                  <span id="add-room-photos-label" class="room-photo-label">Room photos
+                    <small>(optional · {{ roomPhotos.length }}/8 selected · compressed to under 1 MB each)</small>
+                  </span>
+                  <label class="room-dropzone"
+                    [class.room-dropzone-has-image]="roomPhotos.length"
+                    [attr.aria-busy]="isSavingRoom"
+                    (dragover)="$event.preventDefault()"
+                    (drop)="handleRoomPhotoDrop($event, 'new')">
+                    <span class="room-dropzone-content">
+                      <span class="room-dropzone-icon" aria-hidden="true">↑</span>
+                      <strong>{{ roomPhotos.length ? 'Add more photos or drop them here' : 'Choose or drop photos here' }}</strong>
+                      <small>JPG, PNG, or WebP · original files up to 20 MB · {{ 8 - roomPhotos.length }} slot(s) remaining</small>
+                    </span>
+                    <input class="room-photo-input" type="file" accept="image/jpeg,image/png,image/webp"
+                      multiple aria-label="Choose room photos"
+                      (change)="handleRoomPhotoInput($event, 'new')" />
+                  </label>
+                  <div *ngIf="roomPhotos.length" class="room-photo-gallery" aria-label="Selected room photos">
+                    <div *ngFor="let photo of roomPhotos; let photoIndex = index" class="room-photo-item">
+                      <img [src]="photo.previewUrl" [alt]="'Selected room photo ' + (photoIndex + 1)" />
+                      <button type="button" [attr.aria-label]="'Remove selected photo ' + (photoIndex + 1)"
+                        (click)="removeNewRoomPhoto(photoIndex)">×</button>
+                      <small [title]="photo.file.name">{{ photo.file.name }}</small>
+                    </div>
+                  </div>
+                  <p *ngIf="!roomPhotos.length" class="room-field-hint">No photos selected yet. You can add photos now or later from room details.</p>
+                </div>
+
+                <label class="room-description" for="add-room-description">
+                  <span>Description <small>(optional)</small></span>
+                  <textarea id="add-room-description" [(ngModel)]="newRoom.description" name="description"
+                    rows="3" maxlength="500"
+                    placeholder="Describe the room, amenities, or notable features"></textarea>
+                  <small>Up to 500 characters.</small>
+                </label>
+              </div>
+
+              <p *ngIf="roomFormError" id="add-room-error" class="room-form-error" role="alert">{{ roomFormError }}</p>
+              <p *ngIf="isSavingRoom" class="room-form-processing" role="status" aria-live="polite">Saving room and uploading selected photos. Please keep this dialog open.</p>
+            </div>
+            <footer class="room-modal-actions">
+              <button type="button" class="room-button room-button-secondary"
+                [disabled]="isSavingRoom" (click)="closeAddRoom()">Cancel</button>
+              <button type="button" class="room-button room-button-primary"
+                [disabled]="isSavingRoom" (click)="addRoom()">
+                {{ isSavingRoom ? 'Saving room…' : 'Add room' }}
+              </button>
+            </footer>
+          </section>
+        </div>
+
+        <div *ngIf="selectedRoom as room" class="room-modal-backdrop"
+          (click)="closeRoomDetails()">
+          <section class="room-modal room-details-modal" role="dialog" aria-modal="true"
+            [attr.aria-labelledby]="'room-details-title-' + room.number"
+            [attr.aria-describedby]="'room-details-subtitle-' + room.number"
+            (click)="$event.stopPropagation()">
+            <header class="room-modal-header">
+              <div>
+                <p class="room-modal-eyebrow">Room occupancy</p>
+                <h3 [id]="'room-details-title-' + room.number">Room {{ room.number }} details</h3>
+                <p [id]="'room-details-subtitle-' + room.number" class="room-modal-subtitle">Review room information, occupancy, photos, and actions. Occupancy status is managed by tenant assignments and cannot be edited directly here.</p>
+              </div>
+              <button type="button" class="room-modal-close" aria-label="Close room details dialog"
+                [disabled]="isSavingRoomDetails" (click)="closeRoomDetails()">×</button>
+            </header>
+            <div class="room-modal-body">
+              <section class="room-details-status-card" aria-label="Room status and occupancy">
+                <div class="room-details-status">
+                  <span>Current status</span>
+                  <strong [class.room-status-occupied]="getDashboardRoomStatus(room) === 'occupied'"
+                    [class.room-status-vacant]="getDashboardRoomStatus(room) === 'vacant'"
+                    [class.room-status-maintenance]="getDashboardRoomStatus(room) === 'maintenance'">
+                    {{ getDashboardRoomStatus(room) === 'vacant' ? 'Available' : (getDashboardRoomStatus(room) | titlecase) }}
+                  </strong>
+                  <span>{{ selectedRoomOccupantCount }} / {{ (room.roomType === 'Single' ? 1 : room.maxOccupancyCapacity || 1) }} active occupant(s)</span>
+                </div>
+                <p class="room-field-hint">Tenant assignments control availability. Save changes updates room profile, pricing, capacity, description, and photos.</p>
+              </section>
+
+              <p *ngIf="roomDetailsNotice" class="room-form-notice" role="status" aria-live="polite">{{ roomDetailsNotice }}</p>
+
+              <section class="room-photo-section" aria-labelledby="room-details-photos-heading">
+                <div class="room-photo-section-header">
+                  <h4 id="room-details-photos-heading">Room photos</h4>
+                  <p>{{ roomDetailsImageUrls.length + roomDetailsPhotos.length }}/8 total · compressed to under 1 MB each</p>
+                </div>
+
+                <div *ngIf="roomDetailsImageUrls.length || roomDetailsPhotos.length; else noRoomPhotos" class="room-photo-gallery room-details-gallery" aria-label="Room photo gallery">
+                  <div *ngFor="let imageUrl of roomDetailsImageUrls; let photoIndex = index" class="room-photo-item room-photo-item-existing">
+                    <a [href]="imageUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open room ' + room.number + ' photo ' + (photoIndex + 1) + ' in a new tab'">
+                      <img [src]="imageUrl" [alt]="'Room ' + room.number + ' photo ' + (photoIndex + 1)" loading="lazy" />
+                    </a>
+                    <button type="button" [attr.aria-label]="'Remove saved room photo ' + (photoIndex + 1)" [disabled]="isSavingRoomDetails"
+                      (click)="removeRoomDetailsPhoto(photoIndex)">×</button>
+                    <small>Saved photo {{ photoIndex + 1 }}</small>
+                  </div>
+                  <div *ngFor="let photo of roomDetailsPhotos; let photoIndex = index" class="room-photo-item room-photo-item-pending">
+                    <img [src]="photo.previewUrl" [alt]="'New room photo ' + (photoIndex + 1)" />
+                    <button type="button" [attr.aria-label]="'Remove selected room photo ' + (photoIndex + 1)" [disabled]="isSavingRoomDetails"
+                      (click)="removePendingRoomDetailsPhoto(photoIndex)">×</button>
+                    <small [title]="photo.file.name">New: {{ photo.file.name }}</small>
+                  </div>
+                </div>
+                <ng-template #noRoomPhotos>
+                  <div class="room-photos-empty" role="status">
+                    <p>No photos added for this room yet.</p>
+                  </div>
+                </ng-template>
+
+                <div class="room-photo-field room-details-photo-field">
+                  <span class="room-photo-label">Add photos
+                    <small>({{ remainingRoomPhotoSlots }} slot(s) remaining)</small>
+                  </span>
+                  <label class="room-dropzone room-dropzone-compact"
+                    [class.room-dropzone-disabled]="remainingRoomPhotoSlots === 0 || isSavingRoomDetails"
+                    [attr.aria-busy]="isSavingRoomDetails"
+                    (dragover)="$event.preventDefault()"
+                    (drop)="handleRoomPhotoDrop($event, 'details')">
+                    <span class="room-dropzone-content">
+                      <span class="room-dropzone-icon" aria-hidden="true">↑</span>
+                      <strong>{{ remainingRoomPhotoSlots === 0 ? 'Photo limit reached' : 'Add more photos or drop them here' }}</strong>
+                      <small>JPG, PNG, or WebP · original files up to 20 MB · click saved photos to view larger</small>
+                    </span>
+                    <input class="room-photo-input" type="file" accept="image/jpeg,image/png,image/webp"
+                      multiple aria-label="Add room photos" [disabled]="remainingRoomPhotoSlots === 0 || isSavingRoomDetails"
+                      (change)="handleRoomPhotoInput($event, 'details')" />
+                  </label>
+                </div>
+              </section>
+
+              <section class="room-form-section" aria-labelledby="room-details-form-heading">
+                <h4 id="room-details-form-heading">Room information</h4>
+                <div class="room-form-grid">
+                  <label [attr.for]="'edit-room-type-' + room.number">
+                    <span>Room type</span>
+                    <select [id]="'edit-room-type-' + room.number" [(ngModel)]="roomDetailsDraft.roomType" name="editRoomType"
+                      (ngModelChange)="updateRoomDetailsType()" [disabled]="isSavingRoomDetails">
+                      <option *ngFor="let type of roomTypeOptions" [ngValue]="type">{{ type }}</option>
+                    </select>
+                    <small>Single rooms are limited to one occupant.</small>
+                  </label>
+
+                  <label [attr.for]="'edit-room-capacity-' + room.number">
+                    <span>Maximum occupants</span>
+                    <input [id]="'edit-room-capacity-' + room.number" [(ngModel)]="roomDetailsDraft.maxOccupancyCapacity" name="editRoomCapacity"
+                      type="number" min="1" step="1" [disabled]="roomDetailsDraft.roomType === 'Single' || isSavingRoomDetails" />
+                    <small>{{ roomDetailsDraft.roomType === 'Single' ? 'Capacity is fixed to 1 for Single rooms.' : 'Cannot be lower than current active occupants.' }}</small>
+                  </label>
+
+                  <label [attr.for]="'edit-room-rent-' + room.number">
+                    <span>Total monthly rent for room (₱)</span>
+                    <input [id]="'edit-room-rent-' + room.number" [(ngModel)]="roomDetailsDraft.monthlyRent" name="editMonthlyRent"
+                      type="number" min="0" step="100" inputmode="decimal" [disabled]="isSavingRoomDetails" />
+                    <small>Shared room rent is divided among its current occupants. Single rooms and Suites have one room-level rent.</small>
+                  </label>
+
+                  <label [attr.for]="'edit-room-deposit-' + room.number">
+                    <span>Total security deposit for room (₱)</span>
+                    <input [id]="'edit-room-deposit-' + room.number" [(ngModel)]="roomDetailsDraft.securityDepositAmount" name="editSecurityDeposit"
+                      type="number" min="0" step="100" inputmode="decimal" [disabled]="isSavingRoomDetails" />
+                    <small>Existing tenants keep their deposit share saved in their lease.</small>
+                  </label>
+
+                  <label class="room-description" [attr.for]="'edit-room-description-' + room.number">
+                    <span>Description <small>(optional)</small></span>
+                    <textarea [id]="'edit-room-description-' + room.number" [(ngModel)]="roomDetailsDraft.description" name="editRoomDescription"
+                      rows="3" maxlength="500" [disabled]="isSavingRoomDetails"
+                      placeholder="Describe the room, amenities, or notable features"></textarea>
+                    <small>Up to 500 characters.</small>
+                  </label>
+                </div>
+              </section>
+
+              <section *ngIf="tenantsInSelectedRoom.length; else noRoomOccupants" class="room-occupants" aria-labelledby="room-occupants-heading">
+                <h4 id="room-occupants-heading">Current tenants</h4>
+                <p class="room-field-hint">Occupancy details are shown for reference and managed by tenant assignments.</p>
+                <div class="room-occupant-list">
+                  <div *ngFor="let tenant of tenantsInSelectedRoom" class="room-occupant">
+                    <strong>{{ tenant.name }}</strong>
+                    <span>{{ tenant.email }}</span>
+                    <span>{{ tenant.phone || 'No phone provided' }}</span>
+                  </div>
+                </div>
+              </section>
+              <ng-template #noRoomOccupants>
+                <section class="room-occupants room-occupants-empty" aria-labelledby="room-occupants-empty-heading" aria-live="polite">
+                  <h4 id="room-occupants-empty-heading">Current tenants</h4>
+                  <p class="room-empty-copy">No active occupants are assigned to this room.</p>
+                </section>
+              </ng-template>
+
+              <p *ngIf="roomDetailsError" class="room-form-error" role="alert">{{ roomDetailsError }}</p>
+              <p *ngIf="isSavingRoomDetails" class="room-form-processing" role="status" aria-live="polite">Saving room changes and uploading selected photos. Please keep this dialog open.</p>
+            </div>
+            <footer class="room-modal-actions">
+              <button type="button" class="room-button room-button-secondary"
+                [disabled]="isSavingRoomDetails" (click)="closeRoomDetails()">Cancel</button>
+              <button type="button" class="room-button room-button-primary"
+                [disabled]="isSavingRoomDetails" (click)="saveRoomDetails()">
+                {{ isSavingRoomDetails ? 'Saving changes…' : 'Save changes' }}
+              </button>
+            </footer>
+          </section>
+        </div>
+
+        <!-- Remove Room Modal -->
+        <div *ngIf="showRemoveRoom" class="room-modal-backdrop" (click)="showRemoveRoom = false">
+          <section class="room-modal room-modal-compact" role="dialog" aria-modal="true"
+            aria-labelledby="remove-room-title" aria-describedby="remove-room-subtitle remove-room-warning"
+            (click)="$event.stopPropagation()">
+            <header class="room-modal-header">
+              <div>
+                <p class="room-modal-eyebrow">Property inventory</p>
+                <h3 id="remove-room-title">Remove room</h3>
+                <p id="remove-room-subtitle" class="room-modal-subtitle">Select an unoccupied room to remove it from inventory.</p>
+              </div>
+              <button type="button" class="room-modal-close" aria-label="Close remove room dialog" [disabled]="isRemovingRoom"
+                (click)="showRemoveRoom = false">×</button>
+            </header>
+            <div class="room-modal-body">
+              <div id="remove-room-warning" class="room-warning-box" role="note">
+                <p class="room-warning-title">Before you remove a room</p>
+                <ul>
+                  <li>This action permanently removes the selected room from inventory.</li>
+                  <li>Occupied rooms cannot be removed; only unoccupied rooms can be selected.</li>
+                  <li>Review the selected room carefully before confirming.</li>
+                </ul>
+              </div>
+
+              <label for="remove-room-select">
+                <span>Room to remove <b aria-hidden="true">*</b></span>
+                <select id="remove-room-select" [(ngModel)]="roomToRemove" (ngModelChange)="roomRemovalMessage = ''"
+                  title="Select room to remove" aria-label="Select room to remove"
+                  [disabled]="isRemovingRoom" aria-required="true">
+                  <option value="">Select an unoccupied room</option>
+                  <option *ngFor="let room of rooms" [value]="room.number" [disabled]="room.status === 'occupied'">
+                    Room {{ room.number }} ({{ room.status }})
+                  </option>
+                </select>
+                <small>Occupied rooms remain listed but cannot be selected.</small>
+              </label>
+
+              <p *ngIf="roomRemovalMessage" class="room-form-message"
+                [class.room-form-error]="roomRemovalFailed"
+                [class.room-form-success]="!roomRemovalFailed"
+                [attr.role]="roomRemovalFailed ? 'alert' : 'status'" aria-live="polite">
+                {{ roomRemovalMessage }}
+              </p>
+              <p *ngIf="isRemovingRoom" class="room-form-processing" role="status" aria-live="polite">Removing the selected room. Please wait for the result.</p>
+            </div>
+            <footer class="room-modal-actions">
+              <button type="button" class="room-button room-button-secondary" (click)="showRemoveRoom = false" [disabled]="isRemovingRoom">Close</button>
+              <button type="button" class="room-button room-button-primary room-button-danger" (click)="removeRoom()" [disabled]="!roomToRemove || isRemovingRoom">
+                {{ isRemovingRoom ? 'Removing…' : 'Remove room' }}
+              </button>
+            </footer>
+          </section>
+        </div>
+
+      </div>
+
+      </div>

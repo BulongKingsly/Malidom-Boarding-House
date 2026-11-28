@@ -1,0 +1,50 @@
+<div class="auth-page">
+  <header class="auth-header">
+    <div class="brand-block">
+      <p class="brand-kicker">MBHMS</p>
+      <h1>Malidom Boarding House</h1>
+      <p class="brand-subtitle">Management System</p>
+    </div>
+    <a class="header-link" routerLink="/login">Back to sign in</a>
+  </header>
+
+  <main class="auth-main">
+    <section class="auth-card status-card-wrap" aria-labelledby="status-title">
+      <div class="card-intro">
+        <h2 id="status-title">Check application status</h2>
+        <p class="subtitle">Enter the email address you used when you applied to view your current application status.</p>
+      </div>
+
+      <p class="privacy-notice">Anyone who knows this email address can check the application status.</p>
+
+      <div *ngIf="errorMessage" class="message error-box" role="alert">{{ errorMessage }}</div>
+
+      <form [formGroup]="statusForm" (ngSubmit)="checkStatus()" class="auth-form" novalidate>
+        <div class="field-group">
+          <label for="status-email">Email address</label>
+          <input id="status-email" formControlName="email" type="email" autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <button type="submit" class="primary-btn" [disabled]="checking">
+          {{ checking ? 'Checking…' : 'Check status' }}
+        </button>
+      </form>
+
+      <div *ngIf="status" class="result-card" aria-live="polite">
+        <h3>Application summary</h3>
+        <div class="status-row">
+          <span class="status-label">Status</span>
+          <strong class="status-value">{{ status.status }}</strong>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Submitted</span>
+          <strong class="status-value">{{ status.submittedAt | date:'mediumDate' }}</strong>
+        </div>
+      </div>
+
+      <div class="account-links">
+        <a routerLink="/tenant-application">Apply to become a tenant</a>
+        <a routerLink="/">Explore available rooms</a>
+      </div>
+    </section>
+  </main>
+</div>

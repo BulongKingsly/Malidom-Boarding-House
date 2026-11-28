@@ -1,0 +1,181 @@
+<div class="landing-page">
+  <header class="site-header">
+    <a class="brand" routerLink="/" aria-label="Malidom Boarding House home">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-copy">
+        <strong>Malidom</strong>
+        <small>Boarding House</small>
+      </span>
+    </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a class="nav-link" href="#available-rooms">Available rooms</a>
+      <a class="nav-link" routerLink="/application-status">Application status</a>
+      <a class="sign-in-link" routerLink="/login">Sign in</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-content">
+        <p class="eyebrow"><span></span> Your next place to call home</p>
+        <h1>Find a room that<br /><em>fits your life.</em></h1>
+        <p class="hero-copy">
+          Explore rooms currently available at Malidom Boarding House. Compare the details,
+          choose what suits you, and send your application with confidence.
+        </p>
+        <div class="hero-actions">
+          <a class="primary-link" href="#available-rooms">Explore available rooms <span aria-hidden="true">↓</span></a>
+          <a class="secondary-link" routerLink="/tenant-application">Apply now</a>
+        </div>
+      </div>
+      <div class="hero-panel" aria-hidden="true">
+        <div class="hero-stat">
+          <span class="hero-stat-value">{{ availableRooms().length.toString().padStart(2, '0') }}</span>
+          <span class="hero-stat-label">{{ availableRooms().length === 1 ? 'Room available' : 'Rooms available' }}</span>
+        </div>
+        <p class="hero-panel-copy">Comfortable spaces, clear details, and a simple application process.</p>
+      </div>
+    </section>
+
+    <section id="available-rooms" class="rooms-section">
+      <div class="section-heading">
+        <div>
+          <p class="section-eyebrow">Find your space</p>
+          <h2>Available rooms</h2>
+          <p class="section-copy">Browse current availability, view photos, and apply directly for a room.</p>
+        </div>
+        <p class="room-count">
+          <strong>{{ availableRooms().length.toString().padStart(2, '0') }}</strong>
+          {{ availableRooms().length === 1 ? 'room' : 'rooms' }} available
+        </p>
+      </div>
+
+      <div *ngIf="availableRooms().length; else noRooms" class="room-grid">
+        <article class="room-card" *ngFor="let room of availableRooms()">
+          <div class="room-image">
+            <ng-container *ngIf="photosForRoom(room).length > 1; else singleRoomPhoto">
+              <button class="room-gallery-open" type="button" (click)="openGallery(room)"
+                [attr.aria-label]="'View ' + photosForRoom(room).length + ' photos of Room ' + room.number">
+                <img [src]="photosForRoom(room)[0]" [alt]="'View photos of Room ' + room.number" loading="lazy" />
+                <span class="room-gallery-hint">View {{ photosForRoom(room).length }} photos</span>
+              </button>
+            </ng-container>
+            <ng-template #singleRoomPhoto>
+              <img *ngIf="photosForRoom(room).length; else roomPlaceholder"
+                [src]="photosForRoom(room)[0]" [alt]="'Interior of Room ' + room.number" loading="lazy" />
+            </ng-template>
+            <ng-template #roomPlaceholder>
+              <div class="room-placeholder" aria-label="Room photo not available">
+                <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                    d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6" />
+                </svg>
+                <small>MALIDOM · ROOM {{ room.number }}</small>
+              </div>
+            </ng-template>
+            <span class="availability-tag"><span></span> Available</span>
+            <span class="room-number">ROOM {{ room.number }}</span>
+          </div>
+
+          <div *ngIf="photosForRoom(room).length > 1" class="room-gallery-thumbnails"
+            [attr.aria-label]="photosForRoom(room).length + ' photos for Room ' + room.number">
+            <button *ngFor="let imageUrl of photosForRoom(room).slice(1, 5); let photoIndex = index"
+              type="button" (click)="openGallery(room, photoIndex + 1)"
+              [attr.aria-label]="'View photo ' + (photoIndex + 2) + ' of Room ' + room.number">
+              <img [src]="imageUrl" [alt]="''" loading="lazy" />
+            </button>
+            <button *ngIf="photosForRoom(room).length > 5" type="button" class="room-gallery-more"
+              (click)="openGallery(room, 5)"
+              [attr.aria-label]="'View remaining photos of Room ' + room.number">
+              +{{ photosForRoom(room).length - 5 }}
+            </button>
+          </div>
+
+          <div class="room-card-content">
+            <div class="room-title-row">
+              <div>
+                <p class="room-type">{{ room.roomType || 'Single' }} room</p>
+                <h3>Up to {{ roomCapacity(room) }} occupants</h3>
+              </div>
+              <p class="room-price">
+                <strong>{{ monthlyRent(room) | currency:'PHP':'₱':'1.0-0' }}</strong>
+                <span>{{ rentUnitLabel(room) }}</span>
+              </p>
+            </div>
+            <p class="room-description">
+              {{ room.description || 'A welcoming room with space to settle in and make your own.' }}
+            </p>
+            <div class="room-facts">
+              <span>
+                <svg class="inline-block w-3.5 h-3.5 align-[-2px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                {{ room.currentOccupants || 0 }} currently staying
+              </span>
+            </div>
+            <a class="apply-link" routerLink="/tenant-application" [queryParams]="{ room: room.number }">
+              Apply for this room <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <ng-template #noRooms>
+        <div class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6" />
+            </svg>
+          </span>
+          <h3>No rooms available right now</h3>
+          <p>Please check back later, or contact us to ask about upcoming availability.</p>
+          <a routerLink="/application-status">Already applied? Check your application</a>
+        </div>
+      </ng-template>
+    </section>
+  </main>
+
+  <div *ngIf="selectedGalleryRoom() as room" class="gallery-backdrop"
+    (click)="closeGallery()" (keydown.escape)="closeGallery()"
+    (keydown.arrowleft)="showPreviousPhoto()" (keydown.arrowright)="showNextPhoto()">
+    <section class="photo-viewer" role="dialog" aria-modal="true"
+      [attr.aria-label]="'Room ' + room.number + ' photo gallery'"
+      (click)="$event.stopPropagation()">
+      <header class="photo-viewer-header">
+        <div>
+          <p>Room {{ room.number }}</p>
+          <span>Photo {{ selectedPhotoIndex() + 1 }} of {{ galleryPhotos().length }}</span>
+        </div>
+        <button type="button" class="photo-viewer-close" (click)="closeGallery()"
+          aria-label="Close photo gallery" autofocus>×</button>
+      </header>
+      <div class="photo-viewer-stage">
+        <button type="button" class="photo-viewer-nav previous" (click)="showPreviousPhoto()"
+          aria-label="Previous photo">‹</button>
+        <img [src]="galleryPhotos()[selectedPhotoIndex()]"
+          [alt]="'Room ' + room.number + ' photo ' + (selectedPhotoIndex() + 1)" />
+        <button type="button" class="photo-viewer-nav next" (click)="showNextPhoto()"
+          aria-label="Next photo">›</button>
+      </div>
+      <nav class="photo-viewer-thumbnails" [attr.aria-label]="'Choose a photo of Room ' + room.number">
+        <button *ngFor="let photo of galleryPhotos(); let photoIndex = index" type="button"
+          [class.active]="photoIndex === selectedPhotoIndex()" (click)="selectPhoto(photoIndex)"
+          [attr.aria-label]="'Show photo ' + (photoIndex + 1)"
+          [attr.aria-current]="photoIndex === selectedPhotoIndex() ? 'true' : null">
+          <img [src]="photo" [alt]="''" />
+        </button>
+      </nav>
+    </section>
+  </div>
+
+  <footer class="site-footer">
+    <a class="brand footer-brand" routerLink="/">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-copy"><strong>Malidom</strong><small>Boarding House</small></span>
+    </a>
+    <p>A welcoming place to call home.</p>
+    <a class="footer-link" routerLink="/login">Administrator sign in</a>
+  </footer>
+</div>

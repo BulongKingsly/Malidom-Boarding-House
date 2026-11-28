@@ -1,0 +1,35 @@
+.dropdown {
+  max-height: calc(100dvh - 5rem);
+  display: flex;
+  flex-direction: column;
+}
+
+.notification-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 768px) {
+  .dropdown {
+    position: fixed;
+    top: calc(4rem + 0.5rem);
+    right: max(0.75rem, env(safe-area-inset-right));
+    left: auto;
+    width: min(22rem, calc(100vw - 1.5rem));
+    max-width: none;
+    max-height: calc(100dvh - 5.25rem);
+    margin-top: 0;
+  }
+
+  .notification-list {
+    max-height: none;
+  }
+}
+
+@media (max-width: 430px) {
+  .bell-trigger {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}

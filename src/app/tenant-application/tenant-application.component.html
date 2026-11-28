@@ -1,0 +1,139 @@
+<div class="application-page">
+  <header class="app-header">
+    <a class="brand-block" routerLink="/" aria-label="Malidom Boarding House home">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span>
+        <h1>Malidom Boarding House</h1>
+        <p>Tenant application</p>
+      </span>
+    </a>
+    <a class="back-link" routerLink="/">Explore available rooms</a>
+  </header>
+
+  <main class="application-layout">
+    <section class="application-panel">
+      <div class="panel-header">
+        <p class="eyebrow">Apply to stay</p>
+        <h2>Become a tenant</h2>
+        <p>Submit your application and our administrator will review your details and preferred room.</p>
+      </div>
+
+      <div *ngIf="submitMessage" class="status-box" [class.success-box]="submitSucceeded" [class.error-box]="!submitSucceeded" role="status">
+        {{ submitMessage }}
+      </div>
+
+      <form [formGroup]="applicationForm" (ngSubmit)="onSubmit()" class="application-form" novalidate>
+        <div class="field-grid">
+          <div class="field-group">
+            <label for="fullname">Full name</label>
+            <input id="fullname" formControlName="fullname" type="text" placeholder="Juan Dela Cruz" />
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.fullname.invalid">Full name is required.</small>
+          </div>
+
+          <div class="field-group">
+            <label for="email">Email address</label>
+            <input id="email" formControlName="email" type="email" placeholder="you@example.com" />
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.email.invalid">Enter a valid email address.</small>
+          </div>
+
+          <div class="field-group">
+            <label for="phone">Contact number</label>
+            <input id="phone" formControlName="phone" type="tel" inputmode="numeric" maxlength="11"
+              placeholder="09XXXXXXXXX" (input)="limitPhoneNumber($event)" />
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.phone.hasError('required')">
+              Contact number is required.
+            </small>
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.phone.hasError('pattern')">
+              Enter exactly 11 digits.
+            </small>
+          </div>
+
+          <label class="sms-consent">
+            <input type="checkbox" formControlName="smsConsent" />
+            <span>
+              I agree to receive SMS about my application status, billing reminders, rejected payments,
+              and emergency announcements. I can change this preference in my tenant profile. Message
+              charges may apply.
+            </span>
+          </label>
+
+          <div class="field-group full-width">
+            <label for="preferredRoom">Preferred room</label>
+            <div class="room-picker-wrap">
+              <input
+                id="preferredRoom"
+                formControlName="preferredRoom"
+                type="text"
+                readonly
+                placeholder="Select an available room"
+                (focus)="toggleRoomPicker()" />
+              <button type="button" class="picker-button" (click)="toggleRoomPicker()">Choose room</button>
+            </div>
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.preferredRoom.invalid">Please select a preferred room.</small>
+
+            <div *ngIf="selectedRoomDetails" class="selected-room-panel">
+              <div class="selected-room-header">
+                <strong>Room {{ selectedRoomDetails.number }}</strong>
+                <span class="room-type-chip">{{ selectedRoomDetails.roomType || 'Single' }}</span>
+              </div>
+              <div class="selected-room-meta">
+                <span>Up to {{ roomCapacity(selectedRoomDetails) }} occupants</span>
+                <span>{{ selectedRoomDetails.currentOccupants ?? 0 }} currently staying</span>
+              </div>
+              <p class="room-note">
+                {{ selectedRoomRentDescription }}: ₱{{ selectedRoomRentShare | number:'1.2-2' }}.
+                {{ selectedRoomDepositDescription }}: ₱{{ selectedRoomDepositShare | number:'1.2-2' }}.
+                Final shares are confirmed with the lease.
+              </p>
+            </div>
+
+            <div *ngIf="showRoomPicker" class="room-picker-panel">
+              <div *ngIf="availableRooms.length; else noRooms" class="room-picker-list">
+                <button
+                  type="button"
+                  class="room-option"
+                  *ngFor="let room of availableRooms"
+                  (click)="selectRoom(room)">
+                  <div class="room-option-header">
+                    <strong>Room {{ room.number }}</strong>
+                    <span>{{ room.roomType || 'Single' }}</span>
+                  </div>
+                  <div class="room-option-meta">
+                    <span>{{ roomCapacity(room) }} occupants max</span>
+                    <span>Available</span>
+                  </div>
+                  <small>{{ room.currentOccupants ?? 0 }} currently occupied</small>
+                </button>
+              </div>
+
+              <ng-template #noRooms>
+                <div class="empty-room-state">No rooms with enough available capacity are available at the moment.</div>
+              </ng-template>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="numberOfOccupants">Number of occupants</label>
+            <input id="numberOfOccupants" formControlName="numberOfOccupants" type="number" min="1" />
+          </div>
+
+          <div class="field-group">
+            <label for="desiredMoveInDate">Desired move-in date</label>
+            <input id="desiredMoveInDate" formControlName="desiredMoveInDate" type="date" />
+            <small class="field-error" *ngIf="submitted && applicationForm.controls.desiredMoveInDate.invalid">Select a desired move-in date.</small>
+          </div>
+        </div>
+
+        <div class="field-group full-width">
+          <label for="notes">Additional details</label>
+          <textarea id="notes" formControlName="notes" rows="5" placeholder="Tell us about your preferred occupancy, move-in plans, or any requirements."></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="primary-button">Submit application</button>
+          <p class="form-hint">By submitting, your application will be sent for administrator review.</p>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>

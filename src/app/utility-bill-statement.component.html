@@ -1,0 +1,120 @@
+<div class="utility-statement-backdrop" (click)="closed.emit()">
+  <section
+    class="utility-statement-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="utility-statement-title"
+    tabindex="-1"
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="closed.emit()">
+    <div class="utility-statement-actions">
+      <button type="button" class="statement-close" autofocus (click)="closed.emit()">Close</button>
+      <button type="button" class="statement-print" (click)="print()">Print bill</button>
+    </div>
+
+    <article class="utility-statement-print">
+      <header class="statement-header">
+        <div>
+          <p class="statement-brand">Malidom Boarding</p>
+          <h1 id="utility-statement-title">Utility Bill Statement</h1>
+          <p class="statement-subtitle">Detailed utility charges and payment summary</p>
+        </div>
+        <div class="statement-number">
+          <span class="statement-label">Bill No.</span>
+          <strong>{{ billNumber }}</strong>
+        </div>
+      </header>
+
+      <div class="statement-parties">
+        <div>
+          <span class="statement-label">Tenant</span>
+          <strong>{{ bill().tenantName }}</strong>
+        </div>
+        <div>
+          <span class="statement-label">Unit / Room</span>
+          <strong>{{ bill().roomNumber || '—' }}</strong>
+        </div>
+        <div>
+          <span class="statement-label">Reading period</span>
+          <strong *ngIf="bill().utilityDetails as details; else noPeriod">
+            {{ details.readingPeriodStart | date:'mediumDate' }} – {{ details.readingPeriodEnd | date:'mediumDate' }}
+          </strong>
+          <ng-template #noPeriod><strong>Not recorded</strong></ng-template>
+        </div>
+        <div>
+          <span class="statement-label">Due date</span>
+          <strong>{{ bill().dueDate | date:'mediumDate' }}</strong>
+        </div>
+      </div>
+
+      <div class="statement-table-scroll" *ngIf="bill().utilityDetails as details; else legacyBill">
+        <table class="statement-lines">
+        <thead>
+          <tr><th>Description</th><th>Usage / Basis</th><th>Rate</th><th>Amount</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="details.waterUnits > 0">
+            <td>Water</td>
+            <td>{{ details.waterUnits | number:'1.0-2' }} unit(s)</td>
+            <td>₱{{ details.waterRate | number:'1.2-2' }} / unit</td>
+            <td>₱{{ details.waterUnits * details.waterRate | number:'1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="electricityUnits > 0">
+            <td>Electricity</td>
+            <td>
+              {{ details.electricityPreviousReading | number:'1.0-2' }} –
+              {{ details.electricityCurrentReading | number:'1.0-2' }}
+              ({{ electricityUnits | number:'1.0-2' }} kWh)
+            </td>
+            <td>₱{{ details.electricityRate | number:'1.2-2' }} / kWh</td>
+            <td>₱{{ electricityUnits * details.electricityRate | number:'1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="details.additionalCharges > 0">
+            <td>{{ details.additionalChargeDescription || 'Other fees / taxes' }}</td>
+            <td>—</td>
+            <td>—</td>
+            <td>₱{{ details.additionalCharges | number:'1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="details.waterUnits === 0 && electricityUnits === 0 && details.additionalCharges === 0">
+            <td colspan="4" class="statement-empty">Utility usage details were not recorded.</td>
+          </tr>
+        </tbody>
+        </table>
+      </div>
+      <ng-template #legacyBill>
+        <div class="statement-table-scroll">
+          <table class="statement-lines">
+          <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+          <tbody><tr><td>{{ bill().description || 'Utilities' }}</td><td>₱{{ bill().amount | number:'1.2-2' }}</td></tr></tbody>
+        </table>
+        </div>
+      </ng-template>
+
+      <p *ngIf="bill().utilityDetails?.roomTotalAmount && bill().utilityDetails!.roomTotalAmount > bill().amount"
+        class="statement-share">
+        Room utility total: ₱{{ bill().utilityDetails!.roomTotalAmount | number:'1.2-2' }}.
+        This bill is your allocated room share.
+      </p>
+
+      <div class="statement-totals">
+        <div><span>Bill total</span><strong>₱{{ bill().amount | number:'1.2-2' }}</strong></div>
+        <div><span>Paid</span><strong>₱{{ bill().amountPaid | number:'1.2-2' }}</strong></div>
+        <div class="statement-balance"><span>Balance due</span><strong>₱{{ bill().balanceDue | number:'1.2-2' }}</strong></div>
+        <div *ngIf="bill().utilityDetails?.lateSurchargeAmount">
+          <span>Surcharge after due date</span>
+          <strong>₱{{ bill().utilityDetails!.lateSurchargeAmount | number:'1.2-2' }}</strong>
+        </div>
+        <div *ngIf="bill().utilityDetails?.lateSurchargeAmount" class="statement-balance">
+          <span>Total if paid after due date</span>
+          <strong>₱{{ bill().balanceDue + bill().utilityDetails!.lateSurchargeAmount | number:'1.2-2' }}</strong>
+        </div>
+      </div>
+
+      <footer class="statement-footer">
+        <span>Status: <strong>{{ bill().status }}</strong></span>
+        <span *ngIf="bill().lastPaymentDate">Last payment: {{ bill().lastPaymentDate | date:'mediumDate' }}</span>
+        <span *ngIf="!bill().lastPaymentDate">Please pay on or before the due date.</span>
+      </footer>
+    </article>
+  </section>
+</div>

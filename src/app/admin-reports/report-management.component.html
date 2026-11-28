@@ -1,0 +1,284 @@
+<div class="reports-page max-w-6xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+  <header class="page-header mb-6 sm:mb-8">
+    <h1 class="text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-gray-900 mb-1.5">Tenant Reports</h1>
+    <p class="text-sm text-gray-500">Review and manage reports submitted by tenants.</p>
+    <p *ngIf="reconciliationError" role="alert"
+      class="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {{ reconciliationError }}
+    </p>
+  </header>
+
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6" aria-label="Report summary">
+    <div class="stat-card bg-white border border-stone-200 rounded-2xl p-5 shadow-sm shadow-stone-900/[0.03]">
+      <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2">Total Reports</p>
+      <p class="text-2xl font-semibold text-gray-900">{{ reports.length }}</p>
+    </div>
+    <div class="stat-card bg-white border border-stone-200 rounded-2xl p-5 shadow-sm shadow-stone-900/[0.03]">
+      <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2">Pending</p>
+      <p class="text-2xl font-semibold text-amber-600">{{ pendingCount }}</p>
+    </div>
+    <div class="stat-card bg-white border border-stone-200 rounded-2xl p-5 shadow-sm shadow-stone-900/[0.03]">
+      <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2">Under Review</p>
+      <p class="text-2xl font-semibold text-blue-600">{{ underReviewCount }}</p>
+    </div>
+    <div class="stat-card bg-white border border-stone-200 rounded-2xl p-5 shadow-sm shadow-stone-900/[0.03]">
+      <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2">Resolved</p>
+      <p class="text-2xl font-semibold text-emerald-600">{{ resolvedCount }}</p>
+    </div>
+  </section>
+
+  <div class="filters-panel mb-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm shadow-stone-900/[0.03]">
+    <div class="flex flex-wrap gap-2 mb-4">
+      <button
+        *ngFor="let filter of ['all', 'complaint', 'billing extension', 'lease renewal', 'property damage incident']"
+        (click)="activeFilter = filter"
+        type="button"
+        class="px-4 py-2 text-xs sm:text-sm font-medium rounded-full transition-all border"
+        [class.bg-rose-700]="activeFilter === filter"
+        [class.border-rose-700]="activeFilter === filter"
+        [class.text-white]="activeFilter === filter"
+        [class.shadow-sm]="activeFilter === filter"
+        [class.bg-white]="activeFilter !== filter"
+        [class.border-stone-200]="activeFilter !== filter"
+        [class.text-stone-600]="activeFilter !== filter"
+        [class.hover:bg-stone-50]="activeFilter !== filter"
+        [class.hover:text-stone-900]="activeFilter !== filter">
+        {{ filter | titlecase }}
+      </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <label for="reportStatusFilter" class="text-xs font-semibold uppercase tracking-wider text-stone-500">
+        Status
+      </label>
+      <select id="reportStatusFilter" [(ngModel)]="statusFilter"
+        class="min-w-[180px] rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-600/15">
+        <option value="all">All statuses</option>
+        <option *ngFor="let status of reportStatuses" [value]="status">{{ status }}</option>
+      </select>
+      <span class="text-sm text-stone-500 ml-auto">{{ filteredReports.length }} shown</span>
+    </div>
+  </div>
+
+  <div class="reports-list">
+    <article *ngFor="let report of filteredReports" class="report-card">
+      <div class="report-card-header">
+        <div class="report-number">Report {{ reportNumber(report) }}</div>
+        <div class="report-header-actions">
+          <span class="report-status" [class]="getStatusColor(report.status)">{{ report.status }}</span>
+          <button type="button" class="report-delete-button"
+            (click)="requestDelete(report)" [attr.aria-label]="'Delete report ' + reportNumber(report)">
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <div class="report-card-body">
+        <div class="report-summary">
+          <div>
+            <p class="report-type">{{ report.type }}</p>
+            <h2>{{ report.subject }}</h2>
+          </div>
+          <div class="report-meta">
+            <span><strong>Tenant</strong>{{ report.tenant }}</span>
+            <span><strong>Room</strong>{{ report.room }}</span>
+            <span><strong>Date</strong>{{ report.date | date:'MMM d, y' }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="report.type === 'Billing Extension'" class="billing-extension-detail">
+          <div class="extension-facts">
+            <span *ngIf="report.billCategory"><strong>Bill</strong>{{ report.billCategory }}</span>
+            <span *ngIf="report.requestedDueDate"><strong>Requested due date</strong>{{ report.requestedDueDate | date:'mediumDate' }}</span>
+          </div>
+          <p *ngIf="report.description" class="extension-reason">{{ report.description }}</p>
+
+          <div *ngIf="report.status !== 'Approved' && report.status !== 'Rejected'"
+            class="extension-decision">
+            <textarea [(ngModel)]="decisionReplies[report.id]" rows="3"
+              placeholder="Reply to tenant..."
+              class="extension-reply"></textarea>
+            <p *ngIf="decisionError[report.id]" class="decision-error">{{ decisionError[report.id] }}</p>
+            <div class="extension-actions">
+              <button *ngIf="report.status === 'Pending'" type="button"
+                (click)="updateStatus(report, 'Under Review')" class="extension-accept">
+                Mark under review
+              </button>
+              <button type="button" (click)="updateStatus(report, 'Needs Information')"
+                class="extension-reject">Request information</button>
+              <button type="button" (click)="decideExtension(report, 'Rejected')"
+                class="extension-reject">Reject</button>
+              <button type="button" (click)="decideExtension(report, 'Approved')"
+                class="extension-accept">Accept</button>
+            </div>
+          </div>
+
+          <div *ngIf="report.reply" class="extension-reply-result">
+            <strong>Admin reply</strong>
+            <p>{{ report.reply }}</p>
+          </div>
+        </div>
+
+        <div *ngIf="report.type === 'Lease Renewal'" class="billing-extension-detail">
+          <dl class="extension-facts extension-facts-dl">
+            <div>
+              <dt>Current lease end</dt>
+              <dd>{{ report.currentLeaseEndDate | date:'mediumDate' }}</dd>
+            </div>
+            <div>
+              <dt>Tenant requested</dt>
+              <dd>{{ report.requestedLeaseEndDate | date:'mediumDate' }}</dd>
+            </div>
+            <div *ngIf="report.approvedLeaseEndDate">
+              <dt>Approved lease end</dt>
+              <dd>{{ report.approvedLeaseEndDate | date:'mediumDate' }}</dd>
+            </div>
+          </dl>
+
+          <div *ngIf="report.status !== 'Approved' && report.status !== 'Rejected'"
+            class="extension-decision">
+            <label class="block text-xs font-medium text-gray-600">
+              Approved lease end date
+              <input type="date" [(ngModel)]="approvedLeaseEndDates[report.id]"
+                [min]="minimumRenewalEndDate(report)"
+                class="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-600/15" />
+            </label>
+            <p class="text-xs text-stone-500">
+              You may approve a different date, but it must be after the current lease end date.
+            </p>
+            <textarea [(ngModel)]="decisionReplies[report.id]" rows="3"
+              placeholder="Reply to tenant (optional)..."
+              class="extension-reply"></textarea>
+            <p *ngIf="decisionError[report.id]" class="decision-error">{{ decisionError[report.id] }}</p>
+            <div class="extension-actions">
+              <button *ngIf="report.status === 'Pending'" type="button"
+                (click)="updateStatus(report, 'Under Review')" class="extension-accept">
+                Mark under review
+              </button>
+              <button type="button" (click)="updateStatus(report, 'Needs Information')"
+                class="extension-reject">Request information</button>
+              <button type="button" (click)="decideLeaseRenewal(report, 'Rejected')"
+                class="extension-reject">Reject</button>
+              <button type="button" (click)="decideLeaseRenewal(report, 'Approved')"
+                class="extension-accept">Approve and update lease</button>
+            </div>
+          </div>
+
+          <div *ngIf="report.reply" class="extension-reply-result">
+            <strong>Admin reply</strong>
+            <p>{{ report.reply }}</p>
+          </div>
+        </div>
+
+        <div *ngIf="report.type === 'Complaint'" class="complaint-actions">
+          <p class="extension-reason">{{ report.description }}</p>
+          <div *ngIf="report.imageUrls?.length" class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <a *ngFor="let imageUrl of report.imageUrls; let index = index"
+              [href]="imageUrl" target="_blank" rel="noopener noreferrer">
+              <img [src]="imageUrl" [alt]="'Complaint report photo ' + (index + 1)"
+                class="h-36 w-full rounded-xl border border-stone-200 object-cover" />
+            </a>
+          </div>
+          <div class="mt-4 space-y-3">
+            <label class="block text-xs font-medium text-gray-600">
+              Status
+              <select [(ngModel)]="reportStatusDrafts[report.id]"
+                [name]="'report-status-' + report.id"
+                class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-600/15">
+                <option *ngFor="let status of ['Pending', 'Under Review', 'In Progress', 'Needs Information', 'Resolved']"
+                  [ngValue]="status">{{ status }}</option>
+              </select>
+            </label>
+            <textarea [(ngModel)]="decisionReplies[report.id]" [name]="'report-reply-' + report.id"
+              rows="2" placeholder="Reply or add an update. Explain what you need when requesting information..."
+              class="extension-reply"></textarea>
+            <p *ngIf="decisionError[report.id]" class="decision-error">{{ decisionError[report.id] }}</p>
+            <button type="button" (click)="saveStatusUpdate(report)" class="extension-accept">
+              Send update
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="report.type === 'Property Damage Incident'" class="complaint-actions">
+          <dl class="extension-facts extension-facts-dl">
+            <div>
+              <dt>Incident date</dt>
+              <dd>{{ report.incidentDate | date:'mediumDate' }}</dd>
+            </div>
+          </dl>
+          <p class="extension-reason">{{ report.description }}</p>
+          <div *ngIf="report.imageUrls?.length" class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <a *ngFor="let imageUrl of report.imageUrls; let index = index"
+              [href]="imageUrl" target="_blank" rel="noopener noreferrer">
+              <img [src]="imageUrl" [alt]="'Damage report photo ' + (index + 1)"
+                class="h-36 w-full rounded-xl border border-stone-200 object-cover" />
+            </a>
+          </div>
+          <div class="mt-4 space-y-3">
+            <label class="block text-xs font-medium text-gray-600">
+              Status
+              <select [(ngModel)]="reportStatusDrafts[report.id]"
+                [name]="'report-status-' + report.id"
+                class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-600/15">
+                <option *ngFor="let status of ['Pending', 'Under Review', 'In Progress', 'Needs Information', 'Resolved']"
+                  [ngValue]="status">{{ status }}</option>
+              </select>
+            </label>
+            <textarea [(ngModel)]="decisionReplies[report.id]" [name]="'report-reply-' + report.id"
+              rows="2" placeholder="Reply or add an update. Explain what you need when requesting information..."
+              class="extension-reply"></textarea>
+            <p *ngIf="decisionError[report.id]" class="decision-error">{{ decisionError[report.id] }}</p>
+            <button type="button" (click)="saveStatusUpdate(report)" class="extension-accept">
+              Send update
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="report.tenantResponse" class="tenant-response-callout">
+          <p class="tenant-response-label">Tenant response</p>
+          <p class="tenant-response-body">{{ report.tenantResponse }}</p>
+          <p *ngIf="report.tenantResponseAt" class="tenant-response-time">
+            {{ report.tenantResponseAt | date:'MMM d, y, h:mm a' }}
+          </p>
+        </div>
+
+        <div *ngIf="report.statusHistory?.length" class="report-history">
+          <h3 class="report-history-title">Activity history</h3>
+          <div *ngFor="let event of report.statusHistory" class="report-history-item">
+            <p class="report-history-meta">
+              {{ event.status }} <span class="sep">·</span> {{ event.actor }} <span class="sep">·</span> {{ event.updatedAt | date:'MMM d, y, h:mm a' }}
+            </p>
+            <p *ngIf="event.message" class="report-history-message">{{ event.message }}</p>
+            <div *ngIf="event.imageUrls?.length" class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <a *ngFor="let imageUrl of event.imageUrls; let index = index"
+                [href]="imageUrl" target="_blank" rel="noopener noreferrer">
+                <img [src]="imageUrl" [alt]="'Tenant response photo ' + (index + 1)"
+                  loading="lazy" decoding="async"
+                  class="h-20 w-full rounded-md border border-stone-200 object-cover" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <div *ngIf="filteredReports.length === 0" class="reports-empty">
+      <p class="reports-empty-title">No reports found</p>
+      <p class="reports-empty-text">Try adjusting the type or status filters.</p>
+    </div>
+  </div>
+
+  <div *ngIf="reportPendingDelete" class="report-delete-backdrop" role="presentation"
+    (click)="cancelDelete()">
+    <div class="report-delete-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="delete-report-title" (click)="$event.stopPropagation()">
+      <div class="report-delete-icon" aria-hidden="true">!</div>
+      <h2 id="delete-report-title">Delete report {{ reportNumber(reportPendingDelete) }}?</h2>
+      <p>This report will be permanently removed.</p>
+      <p *ngIf="deleteError" class="report-delete-error">{{ deleteError }}</p>
+      <div class="report-delete-actions">
+        <button type="button" class="report-delete-cancel" (click)="cancelDelete()">Cancel</button>
+        <button type="button" class="report-delete-confirm" (click)="confirmDelete()">Delete report</button>
+      </div>
+    </div>
+  </div>
+</div>

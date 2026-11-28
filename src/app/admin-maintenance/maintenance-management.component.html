@@ -1,0 +1,175 @@
+<div class="maintenance-page">
+  <header class="page-header">
+    <h1>Maintenance Management</h1>
+    <p>Track requests, update status, and review priority work.</p>
+    <p class="priority-guidance">
+      High: immediate safety risk or active damage. Medium: service disruption needing prompt repair.
+      Low: minor or cosmetic issue with no immediate risk.
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <input
+      type="text"
+      [(ngModel)]="searchQuery"
+      placeholder="Search requests..."
+      aria-label="Search maintenance requests"
+      class="search-input"
+    />
+
+    <select [(ngModel)]="filterPriority" class="filter-select" title="Filter by priority" aria-label="Filter by priority">
+      <option value="">All Priorities</option>
+      <option value="High">High</option>
+      <option value="Medium">Medium</option>
+      <option value="Low">Low</option>
+    </select>
+
+    <select [(ngModel)]="filterStatus" class="filter-select" title="Filter by status" aria-label="Filter by status">
+      <option value="">All Status</option>
+      <option value="Pending">Pending</option>
+      <option value="In Progress">In Progress</option>
+      <option value="Needs Information">Needs Information</option>
+      <option value="Resolved">Resolved</option>
+    </select>
+
+    <span class="result-count">
+      {{ filteredRequests.length }} request{{ filteredRequests.length !== 1 ? 's' : '' }}
+    </span>
+  </div>
+
+  <div class="request-grid">
+    <article *ngFor="let request of filteredRequests" class="request-card">
+      <div class="request-header">
+        <div class="request-title-wrap">
+          <h2>{{ request.title }}</h2>
+          <p>{{ request.tenant }} · Room {{ request.room }}</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span
+            class="priority-badge"
+            [ngClass]="{
+              'priority-high': request.priority === 'High',
+              'priority-medium': request.priority === 'Medium',
+              'priority-low': request.priority === 'Low'
+            }"
+          >
+            {{ request.priority }}
+          </span>
+          <button type="button" (click)="requestDelete(request)"
+            [attr.aria-label]="'Delete maintenance request ' + request.title"
+            class="inline-flex items-center rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 hover:border-rose-300">
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <p class="request-description">{{ request.description }}</p>
+      <div class="priority-editor">
+        <label [for]="'priority-' + request.id">Triage priority</label>
+        <div class="priority-editor-row">
+          <select [id]="'priority-' + request.id" [(ngModel)]="priorityDrafts[request.id]"
+            [name]="'priority-' + request.id" class="filter-select">
+            <option *ngFor="let priority of priorityOptions" [ngValue]="priority">
+              {{ priority }}
+            </option>
+          </select>
+          <button type="button" (click)="updatePriority(request)"
+            [disabled]="priorityDrafts[request.id] === request.priority"
+            class="update-button">
+            Save priority
+          </button>
+        </div>
+      </div>
+      <div *ngIf="request.imageUrls?.length" class="my-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <a *ngFor="let imageUrl of request.imageUrls; let index = index"
+          [href]="imageUrl" target="_blank" rel="noopener noreferrer">
+          <img [src]="imageUrl" [alt]="'Maintenance request photo ' + (index + 1)"
+            class="h-36 w-full rounded-lg border border-gray-200 object-cover" />
+        </a>
+      </div>
+
+      <div class="request-meta-row">
+        <span
+          class="status-badge"
+          [ngClass]="{
+            'status-pending': request.status === 'Pending',
+            'status-progress': request.status === 'In Progress',
+            'status-needs-info': request.status === 'Needs Information',
+            'status-resolved': request.status === 'Resolved'
+          }"
+        >
+          {{ request.status }}
+        </span>
+        <span class="request-updated">Updated {{ request.updated }}</span>
+      </div>
+
+      <div *ngIf="request.statusHistory?.length" class="mb-4 space-y-2 rounded-lg bg-gray-50 p-3">
+        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Activity</p>
+        <div *ngFor="let event of request.statusHistory" class="border-l-2 border-gray-200 pl-3">
+          <p class="text-xs font-medium text-gray-700">
+            {{ event.status }} · {{ event.actor }} · {{ event.updatedAt | date:'MMM d, y, h:mm a' }}
+          </p>
+          <p *ngIf="event.message" class="text-xs text-gray-600">{{ event.message }}</p>
+          <div *ngIf="event.imageUrls?.length" class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <a *ngFor="let imageUrl of event.imageUrls; let index = index"
+              [href]="imageUrl" target="_blank" rel="noopener noreferrer">
+              <img [src]="imageUrl" [alt]="'Tenant response photo ' + (index + 1)"
+                loading="lazy" decoding="async"
+                class="h-20 w-full rounded-md border border-gray-200 object-cover" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress-timeline">
+        <div *ngFor="let step of statusSteps; let i = index" class="timeline-step">
+          <span
+            class="timeline-dot"
+            [ngClass]="{ 'timeline-dot-active': isStepDone(request.status, step) }"
+          ></span>
+          <span *ngIf="i < statusSteps.length - 1" class="timeline-line" [ngClass]="{ 'timeline-line-active': isStepDone(request.status, statusSteps[i + 1]) }"></span>
+        </div>
+      </div>
+
+      <div class="request-actions">
+        <select [(ngModel)]="request.newStatus" class="status-select" title="Update request status" aria-label="Update request status">
+          <option value="">Update status...</option>
+          <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
+        </select>
+
+        <button type="button" (click)="updateStatus(request)"
+          [disabled]="!request.newStatus && !adminReplies[request.id]?.trim()" class="update-button">
+          Send update
+        </button>
+      </div>
+      <textarea [(ngModel)]="adminReplies[request.id]" rows="2"
+        placeholder="Reply or add an update. Explain what you need when selecting Needs Information..."
+        class="mt-3 w-full rounded-xl border border-stone-300 bg-white p-3 text-sm text-gray-700 placeholder:text-gray-400 focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-600/15 transition-shadow"></textarea>
+    </article>
+  </div>
+
+  <div *ngIf="filteredRequests.length === 0" class="empty-state">No maintenance requests found.</div>
+
+  <div *ngIf="requestPendingDelete" class="delete-backdrop" role="presentation"
+    (click)="cancelDelete()">
+    <div class="delete-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="delete-maintenance-title" (click)="$event.stopPropagation()">
+      <div class="delete-icon" aria-hidden="true">!</div>
+      <h2 id="delete-maintenance-title">Delete this maintenance request?</h2>
+      <p><strong>{{ requestPendingDelete.title }}</strong> from {{ requestPendingDelete.tenant }} will be permanently removed.</p>
+      <p *ngIf="deleteError" class="delete-error" role="alert">{{ deleteError }}</p>
+      <div class="delete-actions">
+        <button type="button" class="delete-cancel" (click)="cancelDelete()">Cancel</button>
+        <button type="button" class="delete-confirm" (click)="confirmDelete()">Delete request</button>
+      </div>
+    </div>
+  </div>
+
+  <div *ngIf="showToast" class="toast">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 13l4 4L19 7" />
+    </svg>
+    {{ toastMessage }}
+  </div>
+</div>

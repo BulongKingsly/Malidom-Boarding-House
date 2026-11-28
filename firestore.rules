@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(profilePath(request.auth.uid))
+        && get(profilePath(request.auth.uid)).data.role == 'admin'
+        && get(profilePath(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function isTenantOwner() {
+      return signedIn() && resource.data.email == request.auth.token.email;
+    }
+
+    function isActiveTenant() {
+      return signedIn()
+        && exists(profilePath(request.auth.uid))
+        && get(profilePath(request.auth.uid)).data.role == 'tenant'
+        && get(profilePath(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function validTenantInformationResponse() {
+      let oldHistory = resource.data.get('statusHistory', []);
+      let newHistory = request.resource.data.get('statusHistory', []);
+      return resource.data.status == 'Needs Information'
+        && request.resource.data.status == 'In Progress'
+        && request.resource.data.tenantResponse is string
+        && request.resource.data.tenantResponse.size() > 0
+        && request.resource.data.tenantResponse.size() <= 2000
+        && request.resource.data.tenantResponseAt is string
+        && oldHistory is list
+        && newHistory is list
+        && newHistory.size() == oldHistory.size() + 1
+        && newHistory == oldHistory.concat([newHistory[newHistory.size() - 1]])
+        && newHistory[newHistory.size() - 1].keys()
+          .hasOnly(['status', 'updatedAt', 'actor', 'message', 'imageUrls'])
+        && newHistory[newHistory.size() - 1].status == 'In Progress'
+        && newHistory[newHistory.size() - 1].actor == 'Tenant'
+        && newHistory[newHistory.size() - 1].updatedAt == request.resource.data.tenantResponseAt
+        && newHistory[newHistory.size() - 1].message == request.resource.data.tenantResponse
+        && (!('imageUrls' in newHistory[newHistory.size() - 1])
+          || (newHistory[newHistory.size() - 1].imageUrls is list
+            && newHistory[newHistory.size() - 1].imageUrls.size() <= 8));
+    }
+
+    function isTenantMaintenanceResponse() {
+      return isActiveTenant()
+        && resource.data.tenantEmail == request.auth.token.email
+        && resource.data.get('tenantId', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updated', 'tenantResponse', 'tenantResponseAt', 'statusHistory'])
+        && request.resource.data.updated == request.resource.data.tenantResponseAt
+        && validTenantInformationResponse();
+    }
+
+    function isTenantReportResponse() {
+      return isActiveTenant()
+        && resource.data.tenantEmail == request.auth.token.email
+        && resource.data.get('tenantId', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt', 'tenantResponse', 'tenantResponseAt', 'statusHistory'])
+        && request.resource.data.updatedAt == request.resource.data.tenantResponseAt
+        && validTenantInformationResponse();
+    }
+
+    function canReadCommunityNotification(post) {
+      return isAdmin()
+        || (isActiveTenant()
+          && (post.audience == 'general'
+            || (request.auth.token.email is string
+              && post.recipientEmails.hasAny([request.auth.token.email]))));
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && resource.data.role == 'tenant'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['photoURL', 'updatedAt'])
+        || signedIn()
+          && request.auth.uid == uid
+          && resource.data.role == 'admin'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'updatedAt'])
+          && request.resource.data.phone is string
+          && request.resource.data.phone.size() <= 30;
+      allow create, delete: if false;
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /tenants/{tenantId} {
+      allow read: if isAdmin() || isTenantOwner();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isTenantOwner()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'phone',
+              'address',
+              'emergencyContact',
+              'smsConsent',
+              'smsConsentVersion',
+              'smsConsentUpdatedAt'
+            ])
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['smsConsent', 'smsConsentVersion', 'smsConsentUpdatedAt'])
+            || (request.resource.data.smsConsent is bool
+              && request.resource.data.smsConsentVersion == 'tenant-alerts-v1'
+              && request.resource.data.smsConsentUpdatedAt is string)));
+    }
+
+    match /rooms/{roomId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /paymentSettings/{methodId} {
+      allow read: if isAdmin() || (isActiveTenant() && resource.data.enabled == true);
+      allow create, update, delete: if isAdmin()
+        && methodId in ['gcash', 'bank'];
+    }
+
+    match /bills/{billId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.tenantId == request.auth.uid);
+      allow create, delete: if false;
+      allow update: if isAdmin();
+    }
+
+    match /securityDeposits/{depositId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.tenantId == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /communityNotifications/{notificationId} {
+      allow read: if canReadCommunityNotification(resource.data);
+      allow create, update, delete: if false;
+
+      match /comments/{commentId} {
+        allow read: if canReadCommunityNotification(
+          get(/databases/$(database)/documents/communityNotifications/$(notificationId)).data
+        );
+        allow create, update, delete: if false;
+
+        match /reactions/{uid} {
+          allow read: if signedIn()
+            && request.auth.uid == uid
+            && canReadCommunityNotification(
+              get(/databases/$(database)/documents/communityNotifications/$(notificationId)).data
+            );
+          allow create, update, delete: if false;
+        }
+      }
+
+      match /reactions/{uid} {
+        allow read: if signedIn()
+          && request.auth.uid == uid
+          && canReadCommunityNotification(
+            get(/databases/$(database)/documents/communityNotifications/$(notificationId)).data
+          );
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /communityNotificationReads/{uid}/posts/{notificationId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['lastViewedActivityAt'])
+        && request.resource.data.lastViewedActivityAt is string;
+      allow delete: if false;
+    }
+
+    match /maintenanceRequests/{requestId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.tenantEmail == request.auth.token.email);
+      allow create: if signedIn()
+        && request.resource.data.tenantEmail == request.auth.token.email
+        && request.resource.data.status == 'Pending'
+        && (!('imageUrls' in request.resource.data)
+          || (isActiveTenant()
+            && request.resource.data.tenantId == request.auth.uid
+            && request.resource.data.imageUrls is list
+            && request.resource.data.imageUrls.size() <= 8));
+      allow update: if isAdmin() || isTenantMaintenanceResponse();
+      allow delete: if isAdmin();
+    }
+
+    match /tenantReports/{reportId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.tenantEmail == request.auth.token.email);
+      allow create: if signedIn()
+        && request.resource.data.tenantEmail == request.auth.token.email
+        && request.resource.data.status == 'Pending'
+        && (!('imageUrls' in request.resource.data)
+          || (isActiveTenant()
+            && request.resource.data.tenantId == request.auth.uid
+            && request.resource.data.imageUrls is list
+            && request.resource.data.imageUrls.size() <= 8))
+        && (!('type' in request.resource.data)
+          || request.resource.data.type != 'Property Damage Incident'
+          || (isActiveTenant()
+            && request.resource.data.tenantId == request.auth.uid
+            && request.resource.data.incidentDate is string));
+      allow update: if isAdmin() || isTenantReportResponse();
+      allow delete: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.tenantId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /paymentSubmissions/{submissionId} {
+      allow read: if isAdmin()
+        || (isActiveTenant() && resource.data.tenantId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /paymentSubmissionLocks/{lockId} {
+      allow read, write: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.recipient == 'tenant:' + request.auth.token.email);
+      allow create: if isAdmin()
+        || (signedIn() && request.resource.data.recipient == 'admin');
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.recipient == 'tenant:' + request.auth.token.email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+      allow delete: if isAdmin()
+        || (signedIn()
+          && resource.data.recipient == 'tenant:' + request.auth.token.email);
+    }
+
+    match /transferRequests/{requestId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.tenantEmail == request.auth.token.email);
+      allow create: if signedIn()
+        && request.resource.data.tenantEmail == request.auth.token.email
+        && request.resource.data.status == 'Pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

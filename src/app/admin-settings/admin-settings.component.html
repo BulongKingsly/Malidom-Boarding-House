@@ -1,0 +1,191 @@
+<div class="settings-page">
+  <header class="page-header">
+    <h1>Settings</h1>
+    <p>Manage admin preferences, SMS alerts, and tenant-facing payment methods.</p>
+  </header>
+
+  <section class="settings-card settings-overview" aria-labelledby="general-settings-heading" *ngIf="settings?.length">
+    <div class="section-head">
+      <h2 id="general-settings-heading">General Settings</h2>
+      <p class="section-subtitle">Current platform preferences and configured values.</p>
+    </div>
+    <div class="settings-list">
+      <div *ngFor="let setting of settings" class="settings-item">
+        <div class="setting-copy">
+          <p class="setting-label">{{ setting.label }}</p>
+        </div>
+        <div class="setting-value">{{ setting.value }}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card" aria-labelledby="admin-sms-heading">
+    <div class="section-head">
+      <h2 id="admin-sms-heading">Admin SMS Alerts</h2>
+      <p class="section-subtitle">Receive payment verification and high-priority maintenance alerts on this number. Leave blank to disable SMS alerts for your admin account.</p>
+    </div>
+
+    <div class="form-stack">
+      <label class="field">
+        <span class="field-label">Mobile number</span>
+        <input type="tel" [(ngModel)]="adminSmsPhone" name="adminSmsPhone"
+          autocomplete="tel" maxlength="30" placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+          class="text-input" />
+      </label>
+
+      <div class="form-actions">
+        <button type="button" class="primary-btn"
+          [disabled]="adminSmsPhoneSaving"
+          (click)="saveAdminSmsPhone()">
+          {{ adminSmsPhoneSaving ? 'Saving...' : 'Save Admin SMS Number' }}
+        </button>
+        <p *ngIf="adminSmsPhoneMessage" role="status" class="status-message"
+          [class.status-error]="adminSmsPhoneError"
+          [class.status-success]="!adminSmsPhoneError">
+          {{ adminSmsPhoneMessage }}
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card payment-settings-section" aria-labelledby="payment-settings-heading">
+    <div class="section-head">
+      <h2 id="payment-settings-heading">Payment Methods &amp; Account Settings</h2>
+      <p class="section-subtitle">Configure enabled payment methods and account details shown to tenants on the payment page.</p>
+    </div>
+
+    <div class="payment-state">
+      <p *ngIf="paymentSettingsLoading" class="status-message status-neutral" role="status">
+        Loading saved payment settings...
+      </p>
+      <div *ngIf="paymentSettingsLoadFailed" class="load-failed-row">
+        <p class="status-message status-error" role="alert">Unable to load saved payment settings.</p>
+        <button type="button" class="secondary-btn" (click)="loadPaymentSettings()">Retry loading payment settings</button>
+      </div>
+      <p *ngIf="paymentSettingsMessage" role="status" class="status-message"
+        [class.status-error]="paymentSettingsError"
+        [class.status-success]="!paymentSettingsError">
+        {{ paymentSettingsMessage }}
+      </p>
+    </div>
+
+    <div *ngIf="paymentSettingsLoaded" class="payment-grid">
+      <article class="payment-settings-method">
+        <div class="payment-settings-method-heading">
+          <div>
+            <h3>GCash</h3>
+            <p class="method-desc">Mobile wallet details and QR code for tenant payments.</p>
+          </div>
+          <label class="payment-settings-toggle">
+            <input type="checkbox" [(ngModel)]="gcashSettings.enabled" name="gcashEnabled" />
+            <span>Enable GCash</span>
+          </label>
+        </div>
+
+        <div class="payment-settings-fields">
+          <label>
+            <span>GCash Account Name</span>
+            <input type="text" [(ngModel)]="gcashSettings.accountName" name="gcashAccountName"
+              maxlength="100" autocomplete="off" class="text-input" />
+          </label>
+          <label>
+            <span>GCash Mobile Number</span>
+            <input type="tel" [(ngModel)]="gcashSettings.mobileNumber" name="gcashMobileNumber"
+              maxlength="30" autocomplete="off" class="text-input" />
+          </label>
+          <label class="payment-settings-wide">
+            <span>Payment Instructions</span>
+            <textarea [(ngModel)]="gcashSettings.instructions" name="gcashInstructions"
+              maxlength="500" rows="3" class="text-input text-area"></textarea>
+          </label>
+          <label class="payment-settings-wide">
+            <span>GCash QR Code Image</span>
+            <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+              aria-label="Upload GCash QR code image"
+              class="file-input"
+              (change)="onGcashQrSelected($event)" />
+            <small>PNG, JPG, JPEG, or WEBP; maximum {{ maxPaymentQrImageSize / 1024 / 1024 }} MB.</small>
+          </label>
+          <div class="payment-qr-preview payment-settings-wide">
+            <img *ngIf="gcashQrPreviewUrl; else noGcashQr"
+              [src]="gcashQrPreviewUrl" alt="GCash QR code preview" />
+            <ng-template #noGcashQr>
+              <p class="qr-empty">No GCash QR image saved. Tenants will see account details instead.</p>
+            </ng-template>
+            <button *ngIf="gcashQrPreviewUrl" type="button" class="payment-remove-qr"
+              (click)="removeGcashQrImage()">Remove QR image</button>
+          </div>
+        </div>
+
+        <div class="card-actions">
+          <button type="button" class="primary-btn"
+            [disabled]="paymentSettingsSaving || paymentSettingsLoading || paymentSettingsLoadFailed"
+            (click)="saveGcashSettings()">
+            {{ paymentSettingsSaving ? 'Saving...' : 'Save GCash Changes' }}
+          </button>
+        </div>
+      </article>
+
+      <article class="payment-settings-method">
+        <div class="payment-settings-method-heading">
+          <div>
+            <h3>Bank Transfer</h3>
+            <p class="method-desc">Bank account details and QR code for tenant payments.</p>
+          </div>
+          <label class="payment-settings-toggle">
+            <input type="checkbox" [(ngModel)]="bankSettings.enabled" name="bankEnabled" />
+            <span>Enable Bank Transfer</span>
+          </label>
+        </div>
+
+        <div class="payment-settings-fields">
+          <label>
+            <span>Bank Name</span>
+            <input type="text" [(ngModel)]="bankSettings.bankName" name="bankName"
+              maxlength="100" autocomplete="off" class="text-input" />
+          </label>
+          <label>
+            <span>Account Holder Name</span>
+            <input type="text" [(ngModel)]="bankSettings.accountHolderName"
+              name="bankAccountHolderName" maxlength="100" autocomplete="off" class="text-input" />
+          </label>
+          <label class="payment-settings-wide">
+            <span>Account Number</span>
+            <input type="text" [(ngModel)]="bankSettings.accountNumber"
+              name="bankAccountNumber" maxlength="50" autocomplete="off" class="text-input" />
+          </label>
+          <label class="payment-settings-wide">
+            <span>Payment Instructions</span>
+            <textarea [(ngModel)]="bankSettings.instructions" name="bankInstructions"
+              maxlength="500" rows="3" class="text-input text-area"></textarea>
+          </label>
+          <label class="payment-settings-wide">
+            <span>Bank QR Code Image</span>
+            <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+              aria-label="Upload bank QR code image"
+              class="file-input"
+              (change)="onBankQrSelected($event)" />
+            <small>PNG, JPG, JPEG, or WEBP; maximum {{ maxPaymentQrImageSize / 1024 / 1024 }} MB.</small>
+          </label>
+          <div class="payment-qr-preview payment-settings-wide">
+            <img *ngIf="bankQrPreviewUrl; else noBankQr"
+              [src]="bankQrPreviewUrl" alt="Bank transfer QR code preview" />
+            <ng-template #noBankQr>
+              <p class="qr-empty">No bank QR image saved. Tenants will see account details instead.</p>
+            </ng-template>
+            <button *ngIf="bankQrPreviewUrl" type="button" class="payment-remove-qr"
+              (click)="removeBankQrImage()">Remove QR image</button>
+          </div>
+        </div>
+
+        <div class="card-actions">
+          <button type="button" class="primary-btn"
+            [disabled]="paymentSettingsSaving || paymentSettingsLoading || paymentSettingsLoadFailed"
+            (click)="saveBankSettings()">
+            {{ paymentSettingsSaving ? 'Saving...' : 'Save Bank Changes' }}
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+</div>

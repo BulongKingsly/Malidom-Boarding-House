@@ -1,0 +1,106 @@
+<div class="announcement-page">
+  <header class="page-header">
+    <h1>Announcements</h1>
+    <p>Post announcements for all tenants or selected rooms and manage tenant discussions.</p>
+  </header>
+
+  <section class="announcement-form-card" aria-labelledby="post-announcement-title">
+    <div class="section-head">
+      <h2 id="post-announcement-title">Post an Announcement</h2>
+      <p class="section-subtitle">Share updates, reminders, and emergency notices with the right audience.</p>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="announcement-title">Title</label>
+        <input id="announcement-title" type="text" [(ngModel)]="newTitle" name="title" maxlength="120" class="form-input" placeholder="Announcement title" />
+      </div>
+
+      <div class="form-row">
+        <label for="announcement-message">Message</label>
+        <textarea id="announcement-message" [(ngModel)]="newMessage" name="message" maxlength="5000" rows="5" class="form-input form-textarea" placeholder="Write the announcement message..."></textarea>
+      </div>
+
+      <div class="form-row">
+        <label for="announcement-photos">Photos <span class="field-hint">(up to 8)</span></label>
+        <input
+          id="announcement-photos"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          class="form-file"
+          (change)="selectPhotos($event)" />
+        <div *ngIf="selectedPhotos.length" class="photo-grid">
+          <div *ngFor="let photo of selectedPhotos; let index = index" class="photo-preview">
+            <img [src]="photo.previewUrl" alt="Announcement photo preview" class="photo-image" />
+            <button type="button"
+              class="photo-remove"
+              [attr.aria-label]="'Remove photo ' + (index + 1)"
+              (click)="removePhoto(index)">×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label for="notification-audience">Audience</label>
+        <select id="notification-audience" [(ngModel)]="targetAudience" name="audience" class="form-input form-select">
+          <option value="general">General — all tenants</option>
+          <option value="rooms">Specific rooms</option>
+        </select>
+      </div>
+
+      <fieldset *ngIf="targetAudience === 'rooms'" class="form-row room-fieldset">
+        <legend>Select one or more rooms</legend>
+        <div class="room-options">
+          <label *ngFor="let roomNumber of activeRooms" class="room-option">
+            <input
+              type="checkbox"
+              [checked]="selectedRoomNumbers.includes(roomNumber)"
+              (change)="toggleRoomFromEvent(roomNumber, $event)" />
+            <span>Room {{ roomNumber }}</span>
+          </label>
+        </div>
+        <p *ngIf="activeRooms.length === 0" class="empty-inline">
+          There are no active tenant rooms available to target.
+        </p>
+      </fieldset>
+
+      <label class="emergency-toggle">
+        <input type="checkbox" [(ngModel)]="isEmergency" name="emergencyAnnouncement" class="emergency-checkbox" />
+        <span class="emergency-copy">
+          <span class="emergency-title">Emergency announcement</span>
+          <small>Sends an SMS alert to selected tenants who have opted in, in addition to the in-app notice.</small>
+        </span>
+      </label>
+    </div>
+
+    <div class="form-actions">
+      <button type="button" class="primary-btn" [disabled]="isPosting" (click)="postNotification()">
+        {{ isPosting ? 'Posting...' : 'Post Announcement' }}
+      </button>
+      <p *ngIf="statusMessage" role="status" class="status-message">{{ statusMessage }}</p>
+    </div>
+  </section>
+
+  <section class="announcement-list-card" aria-labelledby="announcement-feed-title">
+    <div class="section-head">
+      <h2 id="announcement-feed-title">Announcement Feed</h2>
+      <p class="section-subtitle">Recent announcements and tenant discussion threads.</p>
+    </div>
+
+    <div class="announcement-feed" *ngIf="(posts$ | async) as posts">
+      <div class="announcement-feed-list" *ngIf="posts.length; else emptyFeed">
+        <app-community-notification-thread
+          *ngFor="let post of posts"
+          [post]="post">
+        </app-community-notification-thread>
+      </div>
+      <ng-template #emptyFeed>
+        <div class="empty-state">
+          <p class="empty-title">No announcements yet</p>
+          <p class="empty-text">Posted announcements will appear here for review and discussion.</p>
+        </div>
+      </ng-template>
+    </div>
+  </section>
+</div>

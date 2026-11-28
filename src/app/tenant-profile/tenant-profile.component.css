@@ -1,0 +1,14 @@
+:host {
+  display: block;
+}
+
+@media(max-width:430px){
+  :host{overflow-x:hidden}
+  dd,dt,h1,h2,p,span{overflow-wrap:anywhere}
+  button,input,label{touch-action:manipulation}
+  input,button{min-height:44px}
+}
+
+.page-shell {
+  padding-bottom: 2px;
+}

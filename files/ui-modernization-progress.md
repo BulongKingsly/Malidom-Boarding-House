@@ -476,3 +476,10 @@ These findings are source-level and unit-test-based; live duplicate/rejection/pa
 
 - Added ignore rules for generated Cloud Functions output, Firebase debug logs, and local `tmp-*.log` files. Replaced the real tenant name/email in test fixtures with generic values before publishing to the public repository.
 - Current full Angular tests: **157 passed**. Cloud Functions tests: **26 passed**. The production build currently **fails** because `admin-billing/billing-management.component.css` is **12.15 kB**, exceeding the configured **12.00 kB error budget**; initial-bundle and other component-style budget warnings also remain. This current result supersedes the earlier passing production-build entry above; no budget thresholds were changed.
+
+## GitHub Pages deployment setup (2026-11-29)
+
+- GitHub Pages was configured to build the repository root with Jekyll. Its latest deployment failed because Jekyll encountered invalid UTF-8 in `files/ui-modernization-progress.md`; the current site URL returned HTTP 404.
+- Added `.github/workflows/deploy-pages.yml` to build the Angular production app with the repository subpath base URL, publish `dist/finLab1/browser`, and include an `index.html` fallback for client-side routes.
+- The production build initially failed because Admin Billing CSS exceeded its 12.00 kB error budget. Removed redundant mobile declarations without changing billing behavior or the responsive table/card layout; its emitted stylesheet is now 11.93 kB, below the existing error budget.
+- Production build with the Pages base URL now passes. Existing warnings remain: initial bundle 815.63 kB versus the 500 kB warning budget and component styles exceeding the 9 kB warning budget. No budgets were raised.

@@ -490,4 +490,5 @@ These findings are source-level and unit-test-based; live duplicate/rejection/pa
 ## GitHub Pages repository rename correction (2026-11-30)
 
 - The GitHub repository was renamed from `IAB1-BKCK-Malidom-Boarding-House` to `Malidom-Boarding-House`, but the Pages workflow still built Angular with the old repository base path. The root document loaded from the renamed Pages URL while all JavaScript and CSS assets requested the old path and returned 404, leaving a white page.
-- Updated the workflow to derive the Angular `base-href` from `GITHUB_REPOSITORY`, so future repository renames do not leave the asset paths stale. A production build is required and a fresh Pages deployment must complete before the correction is live.
+- Updated the workflow to derive Angular's `base-href` from `GITHUB_REPOSITORY`, so future repository renames do not leave asset paths stale. Production build passed with the renamed path, and deployment run `46415669273` completed successfully.
+- Verified the deployed root page now renders the landing page and its available-room listing. All referenced initial JS and CSS assets returned HTTP 200. Existing production bundle/component-style budget warnings remain.

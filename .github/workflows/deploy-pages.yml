@@ -32,7 +32,7 @@ jobs:
         run: npm ci
 
       - name: Build Angular app
-        run: npm run build -- --configuration production --base-href /IAB1-BKCK-Malidom-Boarding-House/
+        run: npm run build -- --configuration production --base-href "/${GITHUB_REPOSITORY#*/}/"
 
       - name: Add client-side route fallback
         run: cp dist/finLab1/browser/index.html dist/finLab1/browser/404.html

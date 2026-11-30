@@ -486,3 +486,8 @@ These findings are source-level and unit-test-based; live duplicate/rejection/pa
 - GitHub Actions deployment run `46168503641` completed successfully. GitHub Pages reports `built` with `build_type: workflow` at `https://bulongkingsly.github.io/IAB1-BKCK-Malidom-Boarding-House/`.
 - HTTP verification: the homepage returns 200 with the expected Angular title and repository base path. `/login` returns HTTP 404 with the deployed `404.html` Angular app as its response body (13,642 bytes); JavaScript route rendering and Firebase sign-in were not browser-tested. Add `bulongkingsly.github.io` to Firebase Authentication's authorized domains if sign-in is rejected there.
 - The initial run emitted a Node.js 20 action deprecation notice; the workflow was upgraded to current action versions and rerun successfully. Existing dependency deprecation notices (`inflight`, `rimraf`, `glob`, and `punycode`) remain non-blocking.
+
+## GitHub Pages repository rename correction (2026-11-30)
+
+- The GitHub repository was renamed from `IAB1-BKCK-Malidom-Boarding-House` to `Malidom-Boarding-House`, but the Pages workflow still built Angular with the old repository base path. The root document loaded from the renamed Pages URL while all JavaScript and CSS assets requested the old path and returned 404, leaving a white page.
+- Updated the workflow to derive the Angular `base-href` from `GITHUB_REPOSITORY`, so future repository renames do not leave the asset paths stale. A production build is required and a fresh Pages deployment must complete before the correction is live.

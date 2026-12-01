@@ -9,7 +9,8 @@ import { AuthService } from '../auth.service';
   selector: 'app-forgot-password',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
-  templateUrl: './forgot-password.html'
+  templateUrl: './forgot-password.html',
+  styleUrls: ['./forgot-password.css']
 })
 export class ForgotPassword {
   forgotEmail: string = '';

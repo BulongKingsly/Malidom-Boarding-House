@@ -492,3 +492,9 @@ These findings are source-level and unit-test-based; live duplicate/rejection/pa
 - The GitHub repository was renamed from `IAB1-BKCK-Malidom-Boarding-House` to `Malidom-Boarding-House`, but the Pages workflow still built Angular with the old repository base path. The root document loaded from the renamed Pages URL while all JavaScript and CSS assets requested the old path and returned 404, leaving a white page.
 - Updated the workflow to derive Angular's `base-href` from `GITHUB_REPOSITORY`, so future repository renames do not leave asset paths stale. Production build passed with the renamed path, and deployment run `46415669273` completed successfully.
 - Verified the deployed root page now renders the landing page and its available-room listing. All referenced initial JS and CSS assets returned HTTP 200. Existing production bundle/component-style budget warnings remain.
+
+## Forgot password page styling fix (2026-12-01)
+
+- The reset page template used the auth page classes and `forgot-password.css` already defined its responsive card, header, form, and button styling, but the standalone `ForgotPassword` component did not reference that stylesheet. Added `styleUrls: ['./forgot-password.css']` to its component metadata.
+- Focused test: `npx ng test --watch=false --browsers=ChromeHeadless --include src/app/forgot-password/forgot-password.spec.ts` passed (1 test).
+- Production build with `/Malidom-Boarding-House/` base href passed. Existing bundle/style budget warnings remain.

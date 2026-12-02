@@ -1,142 +1,632 @@
-<div class="landing-page">
-  <header class="site-header">
-    <a class="brand" routerLink="/" aria-label="Malidom Boarding House home">
-      <span class="brand-mark" aria-hidden="true">M</span>
-      <span class="brand-copy">
-        <strong>Malidom</strong>
-        <small>Boarding House</small>
-      </span>
-    </a>
-    <nav class="site-nav" aria-label="Main navigation">
-      <a class="nav-link" href="#available-rooms">Available rooms</a>
-      <a class="nav-link" routerLink="/application-status">Application status</a>
-      <a class="sign-in-link" routerLink="/login">Sign in</a>
-    </nav>
+<div class="landing-page pb-24 sm:pb-0">
+  <!-- Sticky Top Navigation -->
+  <header class="sticky top-0 z-20 border-b border-stone-200/80 bg-[#faf8f5]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <a class="inline-flex items-center gap-3 text-inherit no-underline" routerLink="/" aria-label="Malidom Boarding House home">
+        <span class="brand-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-white" aria-hidden="true">M</span>
+        <span class="grid leading-tight">
+          <strong class="text-base font-bold tracking-tight text-stone-900">Malidom</strong>
+          <small class="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500">Boarding House</small>
+        </span>
+      </a>
+
+      <nav class="site-nav flex flex-wrap items-center justify-end gap-1.5 sm:gap-2" aria-label="Main navigation">
+        <a class="nav-link rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900" href="#available-rooms">Rooms</a>
+        <a class="nav-link hidden rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900 md:inline-flex" href="#why-stay-with-us">Why stay</a>
+        <a class="nav-link hidden rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900 md:inline-flex" href="#testimonials">Reviews</a>
+        <a class="nav-link hidden rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900 sm:inline-flex" href="#location-directions">Location</a>
+        <a class="nav-link hidden rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900 lg:inline-flex" href="#faq">FAQ</a>
+        <a class="nav-link rounded-full px-3 py-2 text-sm font-semibold text-stone-600 transition-colors hover:bg-white hover:text-stone-900" routerLink="/application-status">Application status</a>
+        <a class="sign-in-link inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold text-white transition-all hover:brightness-105" routerLink="/login">Sign in</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="hero-content">
-        <p class="eyebrow"><span></span> Your next place to call home</p>
-        <h1>Find a room that<br /><em>fits your life.</em></h1>
-        <p class="hero-copy">
-          Explore rooms currently available at Malidom Boarding House. Compare the details,
-          choose what suits you, and send your application with confidence.
-        </p>
-        <div class="hero-actions">
-          <a class="primary-link" href="#available-rooms">Explore available rooms <span aria-hidden="true">↓</span></a>
-          <a class="secondary-link" routerLink="/tenant-application">Apply now</a>
+  <main class="mx-auto max-w-[1200px] px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
+    <!-- 1. Hero -->
+    <section class="hero grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+      <div class="hero-content relative overflow-hidden rounded-[28px] border border-stone-200/90 bg-white/95 p-6 shadow-sm shadow-stone-900/[0.04] sm:p-9 lg:col-span-7 flex flex-col justify-between gap-6">
+        <div class="pointer-events-none absolute -top-20 -right-20 h-60 w-60 rounded-full bg-rose-100/50 blur-3xl" aria-hidden="true"></div>
+
+        <div class="relative">
+          <p class="eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-rose-200/80 bg-rose-50/90 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-rose-800">
+            <span class="h-1.5 w-1.5 rounded-full bg-rose-600" aria-hidden="true"></span>
+            Baguio City · Student &amp; Resident Living
+          </p>
+          <h1 class="m-0 text-4xl font-extrabold tracking-tight text-stone-900 sm:text-5xl lg:text-[3.4rem] lg:leading-[1.03]">
+            Your home near<br />
+            <em class="not-italic text-rose-800">campus in Baguio.</em>
+          </h1>
+          <p class="hero-copy mt-4 mb-0 max-w-[56ch] text-[0.98rem] leading-relaxed text-stone-600 sm:text-base">
+            Explore rooms currently available at Malidom Boarding House. Compare monthly rates and capacities,
+            review our Applicant Terms and Conditions, and apply online with confidence.
+          </p>
+
+          <div class="hero-actions mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <a class="primary-link" href="#available-rooms">View Rooms <span aria-hidden="true">↓</span></a>
+            <a class="secondary-link" routerLink="/terms-and-conditions">Apply Now</a>
+            <a class="inline-flex items-center justify-center gap-1.5 px-2 py-2 text-sm font-semibold text-rose-800 hover:text-rose-950 hover:underline sm:ml-1" routerLink="/application-status">
+              Track application <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="relative grid grid-cols-1 gap-2.5 border-t border-stone-100 pt-5 text-xs text-stone-600 sm:grid-cols-3">
+          <div class="flex items-center gap-2">
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-stone-100 text-rose-800" aria-hidden="true">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+            <span><strong class="font-semibold text-stone-900">No curfew</strong> policy</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-stone-100 text-rose-800" aria-hidden="true">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </span>
+            <span><strong class="font-semibold text-stone-900">0.8–1.5 km</strong> to UB, SLU, UC</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-stone-100 text-rose-800" aria-hidden="true">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+            <span><strong class="font-semibold text-stone-900">Digital</strong> billing &amp; requests</span>
+          </div>
         </div>
       </div>
-      <div class="hero-panel" aria-hidden="true">
-        <div class="hero-stat">
-          <span class="hero-stat-value">{{ availableRooms().length.toString().padStart(2, '0') }}</span>
-          <span class="hero-stat-label">{{ availableRooms().length === 1 ? 'Room available' : 'Rooms available' }}</span>
+
+      <aside class="hero-panel flex flex-col justify-between gap-5 rounded-[28px] border border-rose-200/70 p-6 shadow-sm shadow-stone-900/[0.04] sm:p-7 lg:col-span-5" aria-label="Property overview">
+        <div class="flex items-start justify-between gap-4">
+          <div class="hero-stat grid gap-1">
+            <span class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-rose-800">
+              <span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+              Live availability
+            </span>
+            <span class="hero-stat-value text-4xl font-extrabold tracking-tight text-stone-900 sm:text-5xl">
+              {{ availableRooms().length.toString().padStart(2, '0') }}
+            </span>
+            <span class="hero-stat-label text-xs font-semibold uppercase tracking-[0.08em] text-stone-500">
+              {{ availableRooms().length === 1 ? 'Room available' : 'Rooms available' }}
+            </span>
+          </div>
+
+          <a href="#location-directions"
+            class="inline-flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white/90 px-3 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-rose-200 hover:text-rose-800">
+            <span>Otek St., Baguio</span>
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
-        <p class="hero-panel-copy">Comfortable spaces, clear details, and a simple application process.</p>
-      </div>
+
+        <div class="grid gap-2.5 rounded-2xl border border-stone-200/80 bg-white/90 p-4">
+          <p class="m-0 text-[11px] font-bold uppercase tracking-[0.1em] text-stone-500">Included in your stay</p>
+          <ul class="m-0 grid list-none gap-2.5 p-0 text-sm text-stone-700">
+            <li class="flex items-start gap-2.5">
+              <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
+              <span>Online application &amp; status lookup</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-rose-700" aria-hidden="true"></span>
+              <span>GCash &amp; Bank Transfer proof verification</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
+              <span>Tenant Portal for bills &amp; maintenance requests</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-rose-200/60 bg-rose-50/70 px-4 py-3 text-xs text-stone-700">
+          <span>Questions before moving in?</span>
+          <a href="#faq" class="font-semibold text-rose-800 hover:underline">Read FAQ →</a>
+        </div>
+      </aside>
     </section>
 
-    <section id="available-rooms" class="rooms-section">
-      <div class="section-heading">
+    <!-- 2. Available Rooms -->
+    <section id="available-rooms" class="rooms-section mt-12 sm:mt-14" aria-labelledby="rooms-heading">
+      <div class="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p class="section-eyebrow">Find your space</p>
-          <h2>Available rooms</h2>
-          <p class="section-copy">Browse current availability, view photos, and apply directly for a room.</p>
+          <h2 id="rooms-heading" class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">Available rooms</h2>
+          <p class="mt-1.5 mb-0 max-w-[60ch] text-sm text-stone-600 sm:text-base">Browse current availability, view photos, and apply directly for a room.</p>
         </div>
-        <p class="room-count">
-          <strong>{{ availableRooms().length.toString().padStart(2, '0') }}</strong>
-          {{ availableRooms().length === 1 ? 'room' : 'rooms' }} available
-        </p>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div *ngIf="hasMultipleRoomTypes()" class="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Filter rooms by type">
+            <button *ngFor="let type of ['All', 'Single', 'Shared']" type="button"
+              (click)="selectRoomType($any(type))"
+              class="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
+              [class.bg-rose-800]="selectedRoomType() === type"
+              [class.text-white]="selectedRoomType() === type"
+              [class.text-stone-600]="selectedRoomType() !== type">
+              {{ type }}
+            </button>
+          </div>
+
+          <p class="m-0 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-600">
+            <strong class="text-stone-900">{{ filteredAvailableRooms().length.toString().padStart(2, '0') }}</strong>
+            {{ filteredAvailableRooms().length === 1 ? 'room' : 'rooms' }} available
+          </p>
+        </div>
       </div>
 
-      <div *ngIf="availableRooms().length; else noRooms" class="room-grid">
-        <article class="room-card" *ngFor="let room of availableRooms()">
-          <div class="room-image">
+      <div *ngIf="filteredAvailableRooms().length; else noRooms" class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <article class="room-card flex flex-col overflow-hidden rounded-[22px] border border-stone-200 bg-white shadow-sm shadow-stone-900/[0.04] transition-all duration-200 hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-lg"
+          *ngFor="let room of filteredAvailableRooms()">
+          <div class="relative aspect-[16/10] bg-stone-200 overflow-hidden">
             <ng-container *ngIf="photosForRoom(room).length > 1; else singleRoomPhoto">
-              <button class="room-gallery-open" type="button" (click)="openGallery(room)"
+              <button class="room-gallery-open relative block h-full w-full border-0 bg-transparent p-0 cursor-pointer" type="button" (click)="openGallery(room)"
                 [attr.aria-label]="'View ' + photosForRoom(room).length + ' photos of Room ' + room.number">
-                <img [src]="photosForRoom(room)[0]" [alt]="'View photos of Room ' + room.number" loading="lazy" />
-                <span class="room-gallery-hint">View {{ photosForRoom(room).length }} photos</span>
+                <img class="block h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]" [src]="photosForRoom(room)[0]" [alt]="'View photos of Room ' + room.number" loading="lazy" />
+                <span class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/50 to-transparent" aria-hidden="true"></span>
+                <span class="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-stone-900/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
+                  <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  View {{ photosForRoom(room).length }} photos
+                </span>
               </button>
             </ng-container>
             <ng-template #singleRoomPhoto>
               <img *ngIf="photosForRoom(room).length; else roomPlaceholder"
+                class="block h-full w-full object-cover"
                 [src]="photosForRoom(room)[0]" [alt]="'Interior of Room ' + room.number" loading="lazy" />
             </ng-template>
             <ng-template #roomPlaceholder>
-              <div class="room-placeholder" aria-label="Room photo not available">
+              <div class="grid h-full w-full place-items-center gap-1.5 bg-gradient-to-b from-stone-100 to-stone-200 text-center text-stone-500" aria-label="Room photo not available">
                 <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
                     d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6" />
                 </svg>
-                <small>MALIDOM · ROOM {{ room.number }}</small>
+                <small class="text-[11px] font-bold tracking-[0.12em]">MALIDOM · ROOM {{ room.number }}</small>
               </div>
             </ng-template>
-            <span class="availability-tag"><span></span> Available</span>
-            <span class="room-number">ROOM {{ room.number }}</span>
+
+            <span class="availability-tag absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-800 backdrop-blur-sm">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+              Available
+            </span>
+            <span class="room-number absolute top-3 right-3 rounded-full bg-stone-900/75 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+              ROOM {{ room.number }}
+            </span>
           </div>
 
-          <div *ngIf="photosForRoom(room).length > 1" class="room-gallery-thumbnails"
+          <div *ngIf="photosForRoom(room).length > 1" class="flex gap-2 overflow-x-auto px-4 pt-3"
             [attr.aria-label]="photosForRoom(room).length + ' photos for Room ' + room.number">
             <button *ngFor="let imageUrl of photosForRoom(room).slice(1, 5); let photoIndex = index"
               type="button" (click)="openGallery(room, photoIndex + 1)"
+              class="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 p-0 cursor-pointer transition-opacity hover:opacity-85"
               [attr.aria-label]="'View photo ' + (photoIndex + 2) + ' of Room ' + room.number">
-              <img [src]="imageUrl" [alt]="''" loading="lazy" />
+              <img class="block h-full w-full object-cover" [src]="imageUrl" [alt]="''" loading="lazy" />
             </button>
-            <button *ngIf="photosForRoom(room).length > 5" type="button" class="room-gallery-more"
+            <button *ngIf="photosForRoom(room).length > 5" type="button"
+              class="h-11 w-14 shrink-0 rounded-lg border border-stone-200 bg-stone-100 text-xs font-bold text-stone-600 cursor-pointer hover:bg-stone-200/70"
               (click)="openGallery(room, 5)"
               [attr.aria-label]="'View remaining photos of Room ' + room.number">
               +{{ photosForRoom(room).length - 5 }}
             </button>
           </div>
 
-          <div class="room-card-content">
-            <div class="room-title-row">
-              <div>
-                <p class="room-type">{{ room.roomType || 'Single' }} room</p>
-                <h3>Up to {{ roomCapacity(room) }} occupants</h3>
+          <div class="flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+            <div class="grid gap-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="m-0 mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-rose-800">{{ room.roomType || 'Single' }} room</p>
+                  <h3 class="m-0 text-base font-bold text-stone-900">Up to {{ roomCapacity(room) }} {{ roomCapacity(room) === 1 ? 'occupant' : 'occupants' }}</h3>
+                </div>
+                <p class="m-0 shrink-0 rounded-xl border border-stone-200/80 bg-stone-50 px-3 py-1.5 text-right">
+                  <strong class="block text-base font-bold text-stone-900">{{ monthlyRent(room) | currency:'PHP':'₱':'1.0-0' }}</strong>
+                  <span class="block text-[11px] text-stone-500">{{ rentUnitLabel(room) }}</span>
+                </p>
               </div>
-              <p class="room-price">
-                <strong>{{ monthlyRent(room) | currency:'PHP':'₱':'1.0-0' }}</strong>
-                <span>{{ rentUnitLabel(room) }}</span>
+
+              <p class="m-0 text-sm leading-relaxed text-stone-600">
+                {{ room.description || 'A welcoming room with space to settle in and make your own.' }}
               </p>
             </div>
-            <p class="room-description">
-              {{ room.description || 'A welcoming room with space to settle in and make your own.' }}
-            </p>
-            <div class="room-facts">
-              <span>
-                <svg class="inline-block w-3.5 h-3.5 align-[-2px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                {{ room.currentOccupants || 0 }} currently staying
-              </span>
+
+            <div class="grid gap-3 border-t border-stone-100 pt-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                <span class="inline-flex items-center gap-1.5">
+                  <svg class="h-3.5 w-3.5 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  {{ room.currentOccupants || 0 }} currently staying
+                </span>
+                <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  {{ remainingSlots(room) }} {{ remainingSlots(room) === 1 ? 'spot' : 'spots' }} open
+                </span>
+              </div>
+
+              <a class="apply-link w-full justify-center" routerLink="/terms-and-conditions" [queryParams]="{ room: room.number }">
+                Apply for this room <span aria-hidden="true">↗</span>
+              </a>
             </div>
-            <a class="apply-link" routerLink="/tenant-application" [queryParams]="{ room: room.number }">
-              Apply for this room <span aria-hidden="true">↗</span>
-            </a>
           </div>
         </article>
       </div>
 
       <ng-template #noRooms>
-        <div class="empty-state">
-          <span class="empty-icon" aria-hidden="true">
-            <svg width="28" height="28" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <div class="rounded-[22px] border border-dashed border-stone-300 bg-white/80 px-6 py-10 text-center text-stone-600">
+          <span class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-stone-100 text-stone-500" aria-hidden="true">
+            <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
                 d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6" />
             </svg>
           </span>
-          <h3>No rooms available right now</h3>
-          <p>Please check back later, or contact us to ask about upcoming availability.</p>
-          <a routerLink="/application-status">Already applied? Check your application</a>
+          <h3 class="m-0 text-lg font-bold text-stone-900">No rooms available right now</h3>
+          <p class="mx-auto mt-2 mb-4 max-w-md text-sm">Please check back later, or contact us to ask about upcoming availability.</p>
+          <a class="text-sm font-semibold text-rose-800 hover:underline" routerLink="/application-status">Already applied? Check your application →</a>
         </div>
       </ng-template>
     </section>
+
+    <!-- 3. Why Stay With Us -->
+    <section id="why-stay-with-us" class="mt-14" aria-labelledby="why-stay-heading">
+      <div class="mb-5">
+        <p class="section-eyebrow">Resident advantages</p>
+        <h2 id="why-stay-heading" class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">Why stay with us</h2>
+        <p class="mt-1.5 mb-0 max-w-[60ch] text-sm text-stone-600 sm:text-base">Designed around comfortable student living and transparent digital management.</p>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <article *ngFor="let benefit of benefits; let i = index"
+          class="group flex flex-col justify-between gap-4 rounded-[22px] border border-stone-200 bg-white/95 p-5 shadow-sm shadow-stone-900/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-md">
+          <div class="flex items-center justify-between gap-3">
+            <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-rose-200/80 bg-gradient-to-br from-rose-50 to-rose-100/70 text-rose-800" aria-hidden="true">
+              <svg *ngIf="benefit.id === 'campus'" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M12 14l9-5-9-5-9 5 9 5zm0 0v6m-5-3.2V20l5 2 5-2v-3.2" />
+              </svg>
+              <svg *ngIf="benefit.id === 'billing'" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M3 10h18M7 15h4m-7 4h16a2 2 0 002-2V7a2 2 0 00-2-2H4a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              <svg *ngIf="benefit.id === 'maintenance'" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />
+              </svg>
+              <svg *ngIf="benefit.id === 'safe'" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+            </div>
+            <span class="text-xs font-bold tracking-widest text-stone-300" aria-hidden="true">0{{ i + 1 }}</span>
+          </div>
+          <div>
+            <h3 class="m-0 text-base font-bold text-stone-900">{{ benefit.title }}</h3>
+            <p class="mt-1.5 mb-0 text-sm leading-relaxed text-stone-600">{{ benefit.description }}</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4. Tenant Testimonials -->
+    <section id="testimonials" class="mt-14" aria-labelledby="testimonials-heading">
+      <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p class="section-eyebrow">Resident stories</p>
+          <h2 id="testimonials-heading" class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">What our tenants say</h2>
+          <p class="mt-1.5 mb-0 max-w-[60ch] text-sm text-stone-600 sm:text-base">
+            Sample resident reviews highlighting cleanliness, maintenance response, and digital payments.
+            Names are shown with first name and initial only to protect tenant privacy.
+          </p>
+        </div>
+        <span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-600">
+          Privacy-safe · Initials only
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <article *ngFor="let review of testimonials"
+          class="testimonial-card flex flex-col justify-between gap-4 rounded-[22px] border border-stone-200 bg-white p-5 shadow-sm shadow-stone-900/[0.03] sm:p-6">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-1 text-amber-500" [attr.aria-label]="review.rating + ' out of 5 stars'">
+                <svg *ngFor="let star of starRange(review.rating)" class="h-4 w-4 fill-current" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+              </div>
+              <span class="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">
+                {{ review.topic }}
+              </span>
+            </div>
+            <blockquote class="mt-3.5 mb-0 text-[0.95rem] leading-relaxed text-stone-700">
+              “{{ review.quote }}”
+            </blockquote>
+          </div>
+
+          <footer class="flex items-center gap-3 border-t border-stone-100 pt-3.5">
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-rose-200/80 bg-rose-50 text-xs font-bold text-rose-800" aria-hidden="true">
+              {{ review.initials }}
+            </span>
+            <div class="min-w-0">
+              <p class="m-0 text-sm font-semibold text-stone-900">{{ review.displayName }}</p>
+              <p class="m-0 text-xs text-stone-500">{{ review.affiliation }} · {{ review.tenantSince }}</p>
+            </div>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5. Location & How to Get Here -->
+    <section id="location-directions" class="mt-14" aria-labelledby="location-heading">
+      <div class="mb-5">
+        <p class="section-eyebrow">Location &amp; commute</p>
+        <h2 id="location-heading" class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">Location &amp; how to get here</h2>
+        <p class="mt-1.5 mb-0 max-w-[60ch] text-sm text-stone-600 sm:text-base">
+          Find our pinned location in Baguio City, check distances to nearby campuses and essentials, and review transport tips before visiting.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <!-- Map + Address + Entrance Reference -->
+        <div class="grid gap-4 lg:col-span-5">
+          <div class="overflow-hidden rounded-[22px] border border-stone-200 bg-white shadow-sm shadow-stone-900/[0.04]">
+            <div class="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/80 px-4 py-2.5 text-xs">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-stone-800">
+                <span class="h-2 w-2 rounded-full bg-rose-700" aria-hidden="true"></span>
+                Pinned Location · Baguio City
+              </span>
+              <span class="font-mono text-[11px] text-stone-500">
+                {{ locationCoordinates.latitude }}, {{ locationCoordinates.longitude }}
+              </span>
+            </div>
+            <div class="relative aspect-[16/11] bg-stone-100">
+              <iframe
+                title="Malidom Boarding House location"
+                class="block h-full w-full border-0"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                allowfullscreen
+                src="https://maps.google.com/maps?q=16.4169322%2C120.5923681&z=17&output=embed">
+              </iframe>
+            </div>
+            <div class="grid gap-3.5 p-5">
+              <div>
+                <p class="m-0 text-[11px] font-bold uppercase tracking-wider text-rose-800">Find Malidom Boarding House</p>
+                <p class="mt-1 mb-0 text-base font-bold text-stone-900">
+                  {{ locationLabel }}
+                </p>
+                <p class="mt-1 mb-0 text-sm leading-relaxed text-stone-600">
+                  Use the pinned location when planning your visit or arranging your drop-off
+                  ({{ locationCoordinates.latitude }}, {{ locationCoordinates.longitude }}).
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2.5">
+                <a
+                  class="secondary-link text-sm"
+                  [href]="googleMapsUrl"
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Open in Google Maps <span aria-hidden="true">↗</span>
+                </a>
+                <a
+                  class="primary-link text-sm"
+                  [href]="googleMapsDirectionsUrl"
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Get Directions <span aria-hidden="true">↗</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-4 rounded-[22px] border border-stone-200 bg-white p-4 shadow-sm shadow-stone-900/[0.03] sm:p-5">
+            <div class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-rose-200/80 bg-rose-50 text-rose-800" aria-hidden="true">
+              <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                  d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5M9 21v-6h6v6" />
+              </svg>
+            </div>
+            <div>
+              <p class="m-0 text-[11px] font-bold uppercase tracking-wider text-stone-500">Arrival &amp; entrance coordination</p>
+              <p class="mt-1 mb-0 text-sm leading-relaxed text-stone-700">
+                Coordinate with Management before arriving so we can confirm the entrance and recommended drop-off point for your visit.
+              </p>
+            </div>
+          </div>
+
+          <!-- How to Get Here -->
+          <div class="rounded-[22px] border border-stone-200 bg-white p-5 shadow-sm shadow-stone-900/[0.04]">
+            <h3 class="m-0 text-base font-bold text-stone-900">How to get here</h3>
+            <p class="mt-1 mb-3.5 text-xs text-stone-500">Select a transport option for directions and estimated fares</p>
+
+            <div class="mb-4 inline-flex flex-wrap gap-1.5 rounded-full border border-stone-200 bg-stone-50 p-1" role="tablist" aria-label="Commute options">
+              <button
+                *ngFor="let option of commuteOptions"
+                type="button"
+                role="tab"
+                class="commute-tab rounded-full border border-transparent px-3.5 py-1.5 text-xs font-semibold transition-colors"
+                [class.active]="selectedCommuteMode() === option.id"
+                [attr.aria-selected]="selectedCommuteMode() === option.id"
+                (click)="selectCommuteMode(option.id)">
+                {{ option.label }}
+              </button>
+            </div>
+
+            <div class="rounded-2xl border border-stone-200/80 bg-stone-50/80 p-4" role="tabpanel">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <strong class="text-sm text-stone-900">{{ activeCommuteOption().summary }}</strong>
+                <span class="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
+                  {{ activeCommuteOption().fareEstimate }}
+                </span>
+              </div>
+              <ol class="m-0 grid list-none gap-2.5 p-0 text-sm leading-relaxed text-stone-700">
+                <li *ngFor="let step of activeCommuteOption().steps; let idx = index" class="flex items-start gap-2.5">
+                  <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white border border-stone-200 text-[11px] font-bold text-rose-800">{{ idx + 1 }}</span>
+                  <span>{{ step }}</span>
+                </li>
+              </ol>
+              <p class="mt-3 mb-0 border-t border-stone-200/70 pt-2.5 text-xs text-stone-500">{{ activeCommuteOption().note }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Nearby Places Directory with Distances -->
+        <div class="rounded-[22px] border border-stone-200 bg-white p-5 shadow-sm shadow-stone-900/[0.04] sm:p-6 lg:col-span-7">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="m-0 text-lg font-bold text-stone-900">Nearby places &amp; distances</h3>
+              <p class="mt-1 mb-0 text-xs text-stone-500">
+                Estimated route distances from Malidom Boarding House. Tap any linked place to view on Google Maps.
+              </p>
+            </div>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z" />
+              </svg>
+              Baguio CBD
+            </span>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter nearby places by category">
+            <button *ngFor="let category of nearbyCategoryTabs()"
+              type="button"
+              (click)="selectNearbyCategory(category)"
+              class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
+              [class.border-rose-800]="selectedNearbyCategory() === category"
+              [class.bg-rose-800]="selectedNearbyCategory() === category"
+              [class.text-white]="selectedNearbyCategory() === category"
+              [class.border-stone-200]="selectedNearbyCategory() !== category"
+              [class.bg-stone-50]="selectedNearbyCategory() !== category"
+              [class.text-stone-600]="selectedNearbyCategory() !== category">
+              {{ category }}
+            </button>
+          </div>
+
+          <dl class="m-0 mt-4 grid gap-4">
+            <div *ngFor="let group of visibleNearbyPlaces()" class="rounded-2xl border border-stone-200/80 bg-stone-50/50 p-3.5 sm:p-4">
+              <dt class="mb-2.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-stone-700">
+                <span>{{ group.category }}</span>
+                <span class="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-500 border border-stone-200/80">
+                  {{ group.places.length }}
+                </span>
+              </dt>
+              <dd class="m-0 grid gap-2">
+                <ng-container *ngFor="let item of group.places">
+                  <a
+                    *ngIf="item.url; else plainPlace"
+                    [href]="item.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="group flex items-center justify-between gap-3 rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm text-stone-800 no-underline transition-all hover:border-rose-200 hover:bg-rose-50/40">
+                    <span class="min-w-0 font-medium text-stone-800 group-hover:text-rose-900">
+                      {{ item.name }}
+                    </span>
+                    <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">
+                      <span>{{ item.distance }}</span>
+                      <span aria-hidden="true">↗</span>
+                    </span>
+                  </a>
+                  <ng-template #plainPlace>
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm text-stone-800">
+                      <span class="min-w-0 font-medium text-stone-800">{{ item.name }}</span>
+                      <span class="inline-flex shrink-0 items-center rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">
+                        {{ item.distance }}
+                      </span>
+                    </div>
+                  </ng-template>
+                </ng-container>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. FAQ -->
+    <section id="faq" class="mt-14" aria-labelledby="faq-heading">
+      <div class="mb-5">
+        <p class="section-eyebrow">Common questions</p>
+        <h2 id="faq-heading" class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">Frequently asked questions</h2>
+        <p class="mt-1.5 mb-0 max-w-[60ch] text-sm text-stone-600 sm:text-base">Quick answers about house rules, utilities, visitors, and online payments.</p>
+      </div>
+
+      <div class="grid gap-2.5">
+        <div *ngFor="let item of faqs; let i = index"
+          class="overflow-hidden rounded-2xl border bg-white transition-all"
+          [class.border-rose-200]="openFaqIndex() === i"
+          [class.shadow-sm]="openFaqIndex() === i"
+          [class.border-stone-200]="openFaqIndex() !== i">
+          <button
+            type="button"
+            class="faq-trigger flex w-full items-center justify-between gap-4 bg-white px-5 py-4 text-left transition-colors hover:bg-stone-50/70"
+            [attr.aria-expanded]="openFaqIndex() === i"
+            (click)="toggleFaq(i)">
+            <span class="text-sm font-semibold text-stone-900 sm:text-base">{{ item.question }}</span>
+            <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full border text-base leading-none transition-colors"
+              [class.border-rose-200]="openFaqIndex() === i"
+              [class.bg-rose-50]="openFaqIndex() === i"
+              [class.text-rose-800]="openFaqIndex() === i"
+              [class.border-stone-200]="openFaqIndex() !== i"
+              [class.text-stone-600]="openFaqIndex() !== i"
+              aria-hidden="true">
+              {{ openFaqIndex() === i ? '−' : '+' }}
+            </span>
+          </button>
+          <div *ngIf="openFaqIndex() === i" class="border-t border-stone-100 px-5 pt-3 pb-4 text-sm leading-relaxed text-stone-600">
+            {{ item.answer }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Final CTA -->
+    <section class="final-cta mt-14 flex flex-col gap-5 rounded-[28px] border border-rose-200/80 p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
+      <div>
+        <p class="eyebrow mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-rose-800">
+          <span class="h-0.5 w-4 rounded-full bg-current" aria-hidden="true"></span>
+          Ready to move in?
+        </p>
+        <h2 class="m-0 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">Ready to move in? Apply now.</h2>
+        <p class="mt-2 mb-0 max-w-xl text-sm text-stone-600 sm:text-base">
+          Review the Applicant Terms and Conditions, pick your preferred room, and track your application status online.
+        </p>
+      </div>
+      <div class="flex shrink-0 flex-wrap gap-3">
+        <a class="primary-link" routerLink="/terms-and-conditions">Apply now <span aria-hidden="true">↗</span></a>
+        <a class="secondary-link" routerLink="/application-status">Check status</a>
+      </div>
+    </section>
   </main>
 
+  <footer class="border-t border-stone-200 bg-white/60">
+    <div class="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-stone-600 sm:px-6">
+      <div class="grid gap-1.5">
+        <a class="inline-flex items-center gap-2.5 text-inherit no-underline" routerLink="/">
+          <span class="brand-mark grid h-8 w-8 place-items-center rounded-lg text-xs font-bold text-white" aria-hidden="true">M</span>
+          <span class="grid leading-tight">
+            <strong class="text-sm font-bold text-stone-900">Malidom</strong>
+            <small class="text-[10px] font-semibold uppercase tracking-wider text-stone-500">Boarding House</small>
+          </span>
+        </a>
+        <p class="m-0 text-xs text-stone-500">
+          {{ locationLabel }} · Online inquiries via Application Status &amp; Tenant Portal
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 text-sm">
+        <a class="font-semibold text-rose-800 hover:underline" routerLink="/terms-and-conditions">Terms &amp; Conditions</a>
+        <a class="font-semibold text-rose-800 hover:underline" routerLink="/application-status">Application status</a>
+        <a class="font-semibold text-rose-800 hover:underline" routerLink="/login">Sign in</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Mobile Floating CTA -->
+  <div class="fixed inset-x-4 bottom-3.5 z-30 sm:hidden">
+    <a class="primary-link w-full shadow-lg" routerLink="/terms-and-conditions">
+      Apply Now <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+
+  <!-- Room Photo Gallery Modal -->
   <div *ngIf="selectedGalleryRoom() as room" class="gallery-backdrop"
     (click)="closeGallery()" (keydown.escape)="closeGallery()"
     (keydown.arrowleft)="showPreviousPhoto()" (keydown.arrowright)="showNextPhoto()">
@@ -169,13 +659,4 @@
       </nav>
     </section>
   </div>
-
-  <footer class="site-footer">
-    <a class="brand footer-brand" routerLink="/">
-      <span class="brand-mark" aria-hidden="true">M</span>
-      <span class="brand-copy"><strong>Malidom</strong><small>Boarding House</small></span>
-    </a>
-    <p>A welcoming place to call home.</p>
-    <a class="footer-link" routerLink="/login">Administrator sign in</a>
-  </footer>
 </div>

@@ -8,6 +8,7 @@ describe('application routes', () => {
       '',
       'login',
       'forgot-password',
+      'terms-and-conditions',
       'tenant-application',
       'application-status',
       'activate-account',

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, tenantGuard } from './auth.guard';
+import { adminGuard, tenantGuard, termsConsentGuard } from './auth.guard';
 
 export const routes: Routes = [
   {
@@ -17,7 +17,14 @@ export const routes: Routes = [
       import('./forgot-password/forgot-password').then((component) => component.ForgotPassword)
   },
   {
+    path: 'terms-and-conditions',
+    loadComponent: () =>
+      import('./terms-and-conditions/terms-and-conditions.component')
+        .then((component) => component.TermsAndConditionsComponent)
+  },
+  {
     path: 'tenant-application',
+    canActivate: [termsConsentGuard],
     loadComponent: () =>
       import('./tenant-application/tenant-application.component')
         .then((component) => component.TenantApplicationComponent)

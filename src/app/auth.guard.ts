@@ -1,6 +1,7 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthService } from './auth.service';
+import { TermsConsentService } from './terms-and-conditions/terms-consent.service';
 
 export const authGuard: CanActivateFn = async () => {
   const authService = inject(AuthService);
@@ -39,4 +40,17 @@ export const tenantGuard: CanActivateFn = async () => {
 
   router.navigate(['/login']);
   return false;
+};
+
+export const termsConsentGuard: CanActivateFn = (route) => {
+  const termsConsent = inject(TermsConsentService);
+  const router = inject(Router);
+
+  if (termsConsent.hasAcceptedCurrentTerms()) {
+    return true;
+  }
+
+  return router.createUrlTree(['/terms-and-conditions'], {
+    queryParams: route.queryParams
+  });
 };

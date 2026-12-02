@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { Room, TenantService } from '../tenant-management/tenant.service';
+import { TermsConsentService } from '../terms-and-conditions/terms-consent.service';
 
 @Component({
   selector: 'app-tenant-application',
@@ -15,6 +16,7 @@ import { Room, TenantService } from '../tenant-management/tenant.service';
 export class TenantApplicationComponent {
   private readonly authService = inject(AuthService);
   private readonly tenantService = inject(TenantService);
+  private readonly termsConsent = inject(TermsConsentService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly formBuilder = inject(FormBuilder);
@@ -142,6 +144,7 @@ export class TenantApplicationComponent {
 
     this.submitSucceeded = true;
     this.submitMessage = result.message ?? 'Application submitted.';
+    this.termsConsent.clearAcceptance();
     void this.router.navigate(['/login'], {
       state: {
         applicationEmail: this.applicationForm.controls.email.value.trim().toLowerCase()

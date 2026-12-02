@@ -48,6 +48,10 @@ describe('LandingPageComponent', () => {
     expect(page.querySelector('.room-card')?.textContent).toContain('ROOM 101');
     expect(page.querySelector('.room-card')?.textContent).toContain('Quiet room near the garden.');
     expect(page.querySelector('.room-card')?.textContent).not.toContain('ROOM 102');
+    expect(page.querySelector<HTMLAnchorElement>('.secondary-link')?.getAttribute('href'))
+      .toBe('/terms-and-conditions');
+    expect(page.querySelector<HTMLAnchorElement>('.apply-link')?.getAttribute('href'))
+      .toBe('/terms-and-conditions?room=101');
   });
 
   it('opens a navigable gallery for rooms with multiple photos', async () => {
@@ -96,5 +100,80 @@ describe('LandingPageComponent', () => {
     viewer?.querySelector<HTMLButtonElement>('.photo-viewer-close')?.click();
     fixture.detectChanges();
     expect(page.querySelector('.photo-viewer')).toBeNull();
+  });
+
+  it('renders benefits, privacy-safe testimonials, interactive commute tabs, and FAQ accordion', async () => {
+    await TestBed.configureTestingModule({
+      imports: [LandingPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: TenantService,
+          useValue: {
+            rooms$: of([]),
+            getCalculatedRent: () => 1200,
+            getRoomCapacity: () => 1,
+            isRoomAvailable: () => false,
+            calculateRoomChargeShare: (_room: Room, amount: number) => amount
+          }
+        }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(LandingPageComponent);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('.hero h1')?.textContent).toContain('campus in Baguio');
+    expect(page.querySelectorAll('#why-stay-with-us article').length).toBe(4);
+    expect(page.querySelectorAll('.testimonial-card').length).toBe(4);
+    expect(page.querySelector('#testimonials')?.textContent).toContain('Kim R.');
+
+    const commuteTabs = page.querySelectorAll<HTMLButtonElement>('.commute-tab');
+    expect(commuteTabs.length).toBe(2);
+    expect(Array.from(commuteTabs).map((tab) => tab.textContent?.trim())).toEqual(['Taxi / Grab', 'Walking']);
+    expect(page.querySelector('[role="tabpanel"]')?.textContent).toContain('drop-off');
+    commuteTabs[1].click();
+    fixture.detectChanges();
+    expect(page.querySelector('[role="tabpanel"]')?.textContent).toContain('walking mode');
+
+    const nearbyText = page.querySelector('#location-directions')?.textContent ?? '';
+    expect(nearbyText).toContain('University of Baguio');
+    expect(nearbyText).toContain('0.8 km away');
+    expect(nearbyText).toContain('Notre Dame de Chartres Hospital');
+    expect(nearbyText).toContain('0.9 km away');
+    expect(nearbyText).toContain('Public Market');
+    expect(nearbyText).toContain('1.5 km away');
+    expect(nearbyText).toContain('St. Vincent Ferrer Church');
+    expect(nearbyText).toContain('SM City Baguio');
+    expect(nearbyText).toContain('1.6 km away');
+
+    const component = fixture.componentInstance;
+    for (const group of component.nearbyPlaces) {
+      for (const place of group.places) {
+        expect(place.distance.trim().length).toBeGreaterThan(0);
+        expect(nearbyText).toContain(place.distance);
+      }
+    }
+
+    const faqTriggers = page.querySelectorAll<HTMLButtonElement>('.faq-trigger');
+    expect(faqTriggers.length).toBe(5);
+    expect(faqTriggers[0].getAttribute('aria-expanded')).toBe('true');
+    expect(page.querySelector('#faq')?.textContent).toContain('no curfew');
+    faqTriggers[3].click();
+    fixture.detectChanges();
+    expect(faqTriggers[3].getAttribute('aria-expanded')).toBe('true');
+    expect(page.querySelector('#faq')?.textContent).toContain('GCash or Bank Transfer');
+
+    const mapIframe = page.querySelector<HTMLIFrameElement>('#location-directions iframe');
+    expect(mapIframe?.getAttribute('src')).toBe(
+      'https://maps.google.com/maps?q=16.4169322%2C120.5923681&z=17&output=embed'
+    );
+    expect(page.querySelector('#location-directions')?.textContent).toContain('CH8R+QW8, Baguio, Benguet');
+    const mapLinks = Array.from(
+      page.querySelectorAll<HTMLAnchorElement>('#location-directions a[target="_blank"]')
+    ).map((anchor) => anchor.getAttribute('href'));
+    expect(mapLinks).toContain('https://www.google.com/maps/search/?api=1&query=16.4169322%2C120.5923681');
+    expect(mapLinks).toContain('https://www.google.com/maps/dir/?api=1&destination=16.4169322%2C120.5923681');
   });
 });

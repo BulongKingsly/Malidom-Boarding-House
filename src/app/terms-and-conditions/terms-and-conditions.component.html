@@ -1,0 +1,380 @@
+<div class="terms-page">
+  <header class="app-header">
+    <a class="brand-block" routerLink="/" aria-label="Malidom Boarding House home">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span>
+        <h1>Malidom Boarding House</h1>
+        <p>Applicant terms &amp; conditions</p>
+      </span>
+    </a>
+    <a class="back-link" routerLink="/">Explore available rooms</a>
+  </header>
+
+  <main class="terms-layout">
+    <section class="terms-panel" aria-labelledby="terms-title">
+      <div class="panel-header">
+        <div class="header-top-row">
+          <div>
+            <p class="eyebrow">Before you apply</p>
+            <h2 id="terms-title">Applicant Terms and Conditions</h2>
+          </div>
+          <span *ngIf="requestedRoom" class="room-pill">Applying for Room {{ requestedRoom }}</span>
+        </div>
+        <p class="meta">
+          Malidom Boarding House | Room Application and Lease Onboarding through MBHMS<br />
+          Effective date: {{ effectiveDate }} | Version {{ termsVersion }}
+        </p>
+      </div>
+
+      <div class="scroll-status-bar" [class.unlocked]="hasScrolledToEnd()" role="status" aria-live="polite">
+        <div class="scroll-status-copy">
+          <strong>
+            {{ hasScrolledToEnd()
+            ? 'End of document reached'
+            : 'Scroll to the end of the terms to continue' }}
+          </strong>
+          <span>
+            {{ hasScrolledToEnd()
+            ? 'You may now check the required boxes below and proceed to the application form.'
+            : 'Read through all sections below. Acceptance checkboxes unlock once you reach the bottom.' }}
+          </span>
+        </div>
+        <span class="progress-badge">{{ scrollProgress() }}%</span>
+      </div>
+
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" [style.width.%]="scrollProgress()"></div>
+      </div>
+
+      <article #termsScrollBox class="terms-scroll-box" tabindex="0" aria-label="Applicant Terms and Conditions"
+        (scroll)="onTermsScroll()">
+        <section class="terms">
+          <p>
+            Please read these Terms and Conditions carefully before proceeding to the tenant application
+            form in the Malidom Boarding House Management System ("MBHMS" or "the System"). By scrolling
+            to the end of this document, ticking the required acceptance checkboxes, and continuing to your
+            application, you agree to be bound by these terms.
+          </p>
+
+          <h3>1. Definitions</h3>
+          <ul>
+            <li>
+              <strong>"Boarding House" or "Management"</strong> means Malidom Boarding House, its
+              owner/landlord, and authorized administrators.
+            </li>
+            <li>
+              <strong>"Applicant"</strong> means any person who submits a tenant application through the
+              System and is not yet a tenant.
+            </li>
+            <li>
+              <strong>"Tenant"</strong> means an applicant whose application has been approved, whose
+              account has been set up, and who has an active lease with Management.
+            </li>
+            <li>
+              <strong>"Room Application"</strong> means a request to rent or occupy a specific room
+              (Single, Shared, or Suite) while the application is being reviewed by Management.
+            </li>
+            <li>
+              <strong>"Lease"</strong> means the rental agreement configured in the System and signed
+              upon move-in, which governs the tenancy.
+            </li>
+          </ul>
+
+          <h3>2. Eligibility</h3>
+          <ul>
+            <li>
+              You must be at least 18 years old. If you are a minor, your application must be submitted
+              with the consent of a parent or legal guardian, who will be named as a co-signer upon
+              move-in.
+            </li>
+            <li>
+              You must provide a valid email address and an 11-digit Philippine mobile number
+              (<code>09XXXXXXXXX</code>) that you personally control. Password setup emails, application
+              updates, and optional SMS alerts will be sent there.
+            </li>
+            <li>
+              Each email address may have only one active account or active application (Pending, Under
+              Review, or Approved) at a time.
+            </li>
+          </ul>
+
+          <h3>3. Accuracy of Information</h3>
+          <ul>
+            <li>
+              You confirm that all information you provide in the application form (full name, email
+              address, contact number, preferred room, number of occupants, desired move-in date, and
+              additional details) as well as any identification or emergency contact details provided
+              during onboarding are true, complete, and current.
+            </li>
+            <li>
+              Submitting false, misleading, or another person's information is grounds for immediate
+              rejection of the application or, if discovered later, termination of the tenancy.
+            </li>
+            <li>
+              You must inform Management if your contact details or move-in plans change while your
+              application is pending.
+            </li>
+          </ul>
+
+          <h3>4. Application and Room Assignment Process</h3>
+          <ul>
+            <li>
+              Submitting an application does not guarantee a room. All applications start in
+              <strong>Pending</strong> status (and may move to <strong>Under Review</strong>,
+              <strong>Approved</strong>, or <strong>Rejected</strong>) while reviewed by Management.
+            </li>
+            <li>
+              Room availability and remaining capacity shown in the System may change while your
+              application is under review. Single and Suite rooms accommodate only one active lease at a
+              time, while Shared rooms accommodate multiple occupants up to the room's configured
+              capacity.
+            </li>
+            <li>
+              When an application for a non-shared room is approved, any other competing Pending or
+              Under Review applications for that same room are automatically rejected.
+            </li>
+            <li>
+              Management may approve or reject an application based on room availability, capacity,
+              occupancy type, and onboarding requirements. Applications will not be rejected on the
+              basis of sex, religion, ethnicity, disability, or other grounds protected by law.
+            </li>
+            <li>
+              You may check your application status anytime on the <strong>Application Status</strong>
+              page using your registered email address. Anyone who knows that email address can view the
+              application status summary.
+            </li>
+            <li>Management aims to review applications within [3] working days.</li>
+          </ul>
+
+          <h3>5. Lease Setup, Advance Rent, Security Deposit, and Payments</h3>
+          <ul>
+            <li>
+              Upon approval, your room is assigned with a <strong>Pending</strong> lease status until
+              Management sets your lease start date, lease end date, monthly rent, advance rent, and
+              security deposit in the System.
+            </li>
+            <li>
+              For <strong>Shared</strong> rooms, your estimated monthly rent and security deposit shares
+              are calculated proportionally based on your number of occupants relative to the room's total
+              occupants. Rent shares in Shared rooms may adjust if room occupancy changes, as confirmed
+              in your lease.
+            </li>
+            <li>
+              Upon lease setup and move-in, an advance rent payment (typically 1 month's rent, or as
+              configured in your lease) and a security deposit (as configured for the room and lease)
+              are billed in the System and due on the lease start date.
+            </li>
+            <li>
+              Once your tenant account is active, online payments through enabled methods
+              (<strong>GCash</strong> or <strong>Bank Transfer</strong>) must be submitted in the Tenant
+              Portal with the payment date, transaction reference number, and a clear proof-of-payment
+              image (JPG, PNG, or WEBP, up to 5 MB). Online submissions remain <strong>Pending
+                Verification</strong> until Management verifies them; cash or direct payments are
+              recorded by Management. The System does not process or store your banking or e-wallet
+              credentials.
+            </li>
+          </ul>
+
+          <h3>6. Cancellations, Overdue Bills, and Refunds</h3>
+          <ul>
+            <li>
+              If you cancel or decide not to proceed with an approved application before move-in, notify
+              Management immediately so the room can be released to other applicants.
+            </li>
+            <li>
+              Any refundable advance rent or security deposit already paid prior to move-in is governed
+              by the cancellation terms agreed with Management: cancellations made at least [7] days
+              before the agreed move-in date are eligible for a refund, while late
+              cancellations or no-shows without notice may be forfeited as agreed.
+            </li>
+            <li>
+              If Management cancels an assignment for reasons not caused by you, any advance payments or
+              deposits already paid will be refunded in full within [14] days through the original
+              payment method or as agreed with Management.
+            </li>
+            <li>
+              Active tenants with unpaid bills past their due date may incur applicable overdue
+              surcharges unless a <strong>Billing Extension Request</strong> is submitted and approved
+              by Management through the Tenant Portal.
+            </li>
+          </ul>
+
+          <h3>7. Account Setup and Access</h3>
+          <ul>
+            <li>
+              Once your application is approved, Management creates your tenant account and sends a
+              password setup email (via Firebase Authentication) to your registered email address so you
+              can set your password and sign in to the Tenant Portal.
+            </li>
+            <li>
+              If the password setup link expires or you do not receive it, you may request a new link
+              anytime using <strong>Forgot password</strong> on the Sign In page. Do not share your
+              password or setup link with anyone.
+            </li>
+            <li>
+              You are responsible for all activity under your account. For your security, inactive
+              portal sessions automatically sign out after a period of inactivity.
+            </li>
+          </ul>
+
+          <h3>8. Move-in, Lease, and Portal Requests</h3>
+          <ul>
+            <li>
+              Move-in takes place on the lease start date agreed with Management. You must present an
+              original valid government-issued or school ID for verification upon move-in.
+            </li>
+            <li>
+              Your tenancy is governed by the lease configured and signed upon move-in. Where these
+              Terms conflict with the signed lease, the signed lease prevails.
+            </li>
+            <li>
+              After move-in, you may submit Maintenance Requests, Complaint Reports, Room Transfer
+              Requests (subject to room availability and Management approval), Billing Extension
+              Requests, Lease Renewal Requests (within 45 days before your lease end date), and Property
+              Damage Incident Reports through the Tenant Portal.
+            </li>
+          </ul>
+
+          <h3>9. House Rules (Summary)</h3>
+          <ul>
+            <li>
+              Tenants must follow the house rules provided upon move-in, including rules on
+              visitors, quiet hours, cleanliness, and the use of shared facilities.
+            </li>
+            <li>
+              Smoking, illegal drugs, gambling, weapons, and activities that endanger other occupants
+              are strictly prohibited on the premises.
+            </li>
+            <li>
+              Damage to rooms or property caused by a tenant must be reported promptly and may be
+              charged to the tenant or deducted from the security deposit, as stated in the lease.
+            </li>
+          </ul>
+
+          <h3>10. Data Privacy</h3>
+          <ul>
+            <li>
+              Malidom Boarding House collects and processes your personal data in accordance with the
+              Data Privacy Act of 2012 (Republic Act No. 10173).
+            </li>
+            <li>
+              <strong>Data collected:</strong> full name, email address, mobile number, preferred room,
+              occupancy count, desired move-in date, optional application notes, and SMS consent
+              preference; and for approved tenants, emergency contact details, profile photo, lease and
+              billing records, payment proofs, maintenance/incident reports, and portal communications.
+            </li>
+            <li>
+              <strong>Purpose:</strong> to evaluate your application, verify room eligibility and
+              identity, configure your lease and account access, manage billing and payment
+              verification, handle tenancy requests, and send important notices.
+            </li>
+            <li>
+              Your data is stored securely in Google Firebase (Authentication, Cloud Firestore, and Cloud
+              Storage) with role-based access control. Only authorized Management personnel can view
+              administrative records. Your data will not be sold or shared with third parties except
+              with service providers strictly needed to operate the System (such as SMS delivery when
+              consented) or when required by law.
+            </li>
+            <li>
+              If your application is rejected or cancelled, your personal data will be deleted after
+              [6 months], unless retention is required by law.
+            </li>
+            <li>
+              You may request access to, correction of, or deletion of your personal data by contacting
+              Management at joy@gmail.com.
+            </li>
+          </ul>
+
+          <h3>11. Communications</h3>
+          <ul>
+            <li>
+              By applying, you agree to receive essential application, password setup, billing, and
+              tenancy notices through email and in-app notifications.
+            </li>
+            <li>
+              SMS alerts (for application status updates, billing reminders, rejected payments, and
+              emergency announcements) are optional and sent only if you opt in on the application form.
+              You can update your SMS preference anytime in your Tenant Profile; standard carrier
+              charges may apply.
+            </li>
+          </ul>
+
+          <h3>12. Limitation of Liability</h3>
+          <ul>
+            <li>
+              The System requires an internet connection. Management is not liable for delays caused by
+              internet outages, incorrect contact details you provided, or emails filtered to your spam
+              folder.
+            </li>
+            <li>
+              Room photos and descriptions are for reference; minor differences in furnishing or
+              appearance may exist.
+            </li>
+          </ul>
+
+          <h3>13. Changes to These Terms</h3>
+          <ul>
+            <li>
+              Management may update these Terms. The current version and its effective date will always
+              be shown in the System. Changes do not affect applications already approved under an
+              earlier version.
+            </li>
+          </ul>
+
+          <h3>14. Contact</h3>
+          <p class="contact-block">
+            Malidom Boarding House, Otek Street , Baguio City<br />
+            Email: joy@gmail.com | Mobile: 0912-345-6789 | Office hours: 8:00 - 5:00
+          </p>
+        </section>
+      </article>
+
+      <div class="acceptance-card" [class.locked]="!hasScrolledToEnd()">
+        <h3>Acceptance</h3>
+        <p class="acceptance-hint" *ngIf="!hasScrolledToEnd()">
+          Scroll to the bottom of the Terms and Conditions above to enable the checkboxes below.
+        </p>
+
+        <div class="accept-list">
+          <label class="accept-item">
+            <input type="checkbox" name="agreeTerms" [checked]="agreeTerms()" [disabled]="!hasScrolledToEnd()"
+              (change)="onAgreeTermsChange($event)" required />
+            <span>
+              I have read, understood, and agree to the Applicant Terms and Conditions.
+              <strong>(Required)</strong>
+            </span>
+          </label>
+
+          <label class="accept-item">
+            <input type="checkbox" name="agreePrivacy" [checked]="agreePrivacy()" [disabled]="!hasScrolledToEnd()"
+              (change)="onAgreePrivacyChange($event)" required />
+            <span>
+              I consent to the collection and processing of my personal data as described in Section 10
+              (Data Privacy). <strong>(Required)</strong>
+            </span>
+          </label>
+
+          <label class="accept-item">
+            <input type="checkbox" name="guardianConsent" [checked]="guardianConsent()" [disabled]="!hasScrolledToEnd()"
+              (change)="onGuardianConsentChange($event)" />
+            <span>
+              (For applicants under 18) My parent or legal guardian has reviewed and consents to this
+              application.
+            </span>
+          </label>
+        </div>
+
+        <div *ngIf="validationMessage()" class="validation-error" role="alert">
+          {{ validationMessage() }}
+        </div>
+
+        <div class="actions-row">
+          <button type="button" class="primary-button" [disabled]="!canProceed()" (click)="proceedToApplication()">
+            Proceed to Application
+          </button>
+          <a class="secondary-link" routerLink="/">Cancel &amp; return to rooms</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>

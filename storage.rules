@@ -39,12 +39,17 @@ service firebase.storage {
       allow delete: if isActiveAdmin();
     }
 
+    function isOwnActiveProfile(uid) {
+      return isActiveTenant(uid)
+        || (request.auth != null && request.auth.uid == uid && isActiveAdmin());
+    }
+
     match /profile-photos/{uid}/{fileName} {
-      allow read: if isActiveTenant(uid);
-      allow create, update: if isActiveTenant(uid)
+      allow read: if isOwnActiveProfile(uid) || isActiveAdmin();
+      allow create, update: if isOwnActiveProfile(uid)
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
-      allow delete: if isActiveTenant(uid);
+      allow delete: if isOwnActiveProfile(uid);
     }
 
     match /community-notifications/{notificationId}/announcements/{uid}/{fileName} {

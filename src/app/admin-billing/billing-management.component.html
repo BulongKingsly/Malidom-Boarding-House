@@ -34,6 +34,8 @@
         <div *ngIf="billTarget === 'tenant'">
           <label for="generateTenant" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">Tenant <span class="text-red-700" aria-hidden="true">*</span></label>
           <select id="generateTenant" [(ngModel)]="selectedTenant" name="tenant"
+            [compareWith]="compareTenants"
+            (ngModelChange)="onGenerateTenantChange()"
             class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg
                    text-gray-900 bg-white focus:outline-none focus:border-red-600
                    focus:ring-1 focus:ring-red-600 transition-colors"
@@ -51,6 +53,7 @@
             Shared Room
           </label>
           <select id="sharedRoom" [(ngModel)]="selectedRoomNumber" name="sharedRoom"
+            (ngModelChange)="onGenerateRoomChange()"
             class="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg
                    text-gray-900 bg-white focus:outline-none focus:border-red-600
                    focus:ring-1 focus:ring-red-600 transition-colors">
@@ -80,10 +83,35 @@
           </p>
         </div>
 
+        <div *ngIf="isUtilityBill" class="billing-form-col">
+          <span class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Utility Type <span class="text-red-700" aria-hidden="true">*</span>
+          </span>
+          <div class="billing-choice-group" role="group" aria-label="Utility bill type">
+            <button type="button"
+              (click)="onUtilityTypeChange('water')"
+              class="billing-choice-btn"
+              [class.billing-choice-btn--active]="utilityType === 'water'"
+              [attr.aria-pressed]="utilityType === 'water'">
+              Water Bill
+            </button>
+            <button type="button"
+              (click)="onUtilityTypeChange('electricity')"
+              class="billing-choice-btn"
+              [class.billing-choice-btn--active]="utilityType === 'electricity'"
+              [attr.aria-pressed]="utilityType === 'electricity'">
+              Electricity Bill
+            </button>
+          </div>
+          <p class="billing-field-hint">
+            Generate water and electricity bills separately whenever each statement arrives.
+          </p>
+        </div>
+
         <div *ngIf="isUtilityBill" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label for="utilityPeriodStart" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Reading period start
+              Reading period start <span class="text-red-700" aria-hidden="true">*</span>
             </label>
             <input id="utilityPeriodStart" type="date" [(ngModel)]="utilityPeriodStart"
               name="utilityPeriodStart" required
@@ -91,7 +119,7 @@
           </div>
           <div>
             <label for="utilityPeriodEnd" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Reading period end
+              Reading period end <span class="text-red-700" aria-hidden="true">*</span>
             </label>
             <input id="utilityPeriodEnd" type="date" [(ngModel)]="utilityPeriodEnd"
               name="utilityPeriodEnd" required
@@ -99,34 +127,45 @@
           </div>
         </div>
 
-        <div *ngIf="isUtilityBill" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label for="waterUnits" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Water usage (units)
-            </label>
-            <input id="waterUnits" type="number" [(ngModel)]="waterUnits" name="waterUnits"
-              (ngModelChange)="calculateBill()" min="0" step="0.01"
-              class="billing-input" />
+        <div *ngIf="isUtilityBill && utilityType === 'water'" class="billing-form-col">
+          <label for="waterTotalAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+            Total amount due (₱) <span class="text-red-700" aria-hidden="true">*</span>
+          </label>
+          <div class="relative">
+            <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 font-semibold" aria-hidden="true">₱</span>
+            <input id="waterTotalAmount" type="number" [(ngModel)]="waterTotalAmount" name="waterTotalAmount"
+              (ngModelChange)="calculateBill()" min="0.01" step="0.01"
+              placeholder="0.00"
+              class="billing-input"
+              style="padding-left: 2.25rem;"
+              required />
           </div>
-          <div>
-            <label for="waterRate" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Water rate (₱ / unit)
-            </label>
-            <input id="waterRate" type="number" [(ngModel)]="waterRate" name="waterRate"
-              (ngModelChange)="calculateBill()" min="0" step="0.01"
-              class="billing-input" />
-          </div>
+          <p class="billing-field-hint">
+            Enter the total water bill amount due for this reading period.
+          </p>
         </div>
 
-        <div *ngIf="isUtilityBill" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div *ngIf="isUtilityBill && utilityType === 'electricity' && electricityCyclePreserved"
+          class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <span>Shared cycle settings (period, E.R, VATC, FC, rooms, due date) were kept for the next room.</span>
+          <button type="button" (click)="resetElectricityCycle()"
+            class="shrink-0 font-semibold text-red-700 hover:underline">
+            Reset cycle
+          </button>
+        </div>
+
+        <div *ngIf="isUtilityBill && utilityType === 'electricity'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label for="electricityPreviousReading" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
               Previous electric reading
             </label>
             <input id="electricityPreviousReading" type="number"
               [(ngModel)]="electricityPreviousReading" name="electricityPreviousReading"
-              (ngModelChange)="calculateBill()" min="0" step="0.01"
+              (ngModelChange)="onElectricityPreviousReadingInput()" min="0" step="0.01"
               class="billing-input" />
+            <p *ngIf="electricityPreviousReadingAutoFilled" class="billing-field-hint">
+              Auto-filled from Room {{ electricityPreviousReadingSourceRoom }}'s last electric reading.
+            </p>
           </div>
           <div>
             <label for="electricityCurrentReading" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
@@ -139,43 +178,63 @@
           </div>
           <div>
             <label for="electricityRate" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Electricity rate (₱ / kWh)
+              E.R — Electricity rate (₱ / kWh)
             </label>
             <input id="electricityRate" type="number" [(ngModel)]="electricityRate"
               name="electricityRate" (ngModelChange)="calculateBill()" min="0" step="0.01"
+              placeholder="11.00"
               class="billing-input" />
           </div>
-          <p class="self-end pb-3 text-xs text-gray-500">
-            Usage: {{ electricityUnits | number:'1.0-2' }} kWh
+          <p class="self-end pb-3 text-xs text-gray-600">
+            Usage: <strong>{{ electricityUnits | number:'1.0-2' }} kWh</strong>
+            · Energy charge: <strong>₱{{ electricityEnergyCharge | number:'1.2-2' }}</strong>
+          </p>
+        </div>
+
+        <div *ngIf="isUtilityBill && utilityType === 'electricity'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label for="electricityVatcAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+              VATC (₱) <span class="font-normal normal-case tracking-normal text-gray-400">(optional)</span>
+            </label>
+            <input id="electricityVatcAmount" type="number"
+              [(ngModel)]="electricityVatcAmount" name="electricityVatcAmount"
+              (ngModelChange)="calculateBill()" min="0" step="0.01"
+              placeholder="0.00"
+              class="billing-input" />
+          </div>
+          <div>
+            <label for="electricityFcAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+              FC — Fixed charge (₱) <span class="font-normal normal-case tracking-normal text-gray-400">(optional)</span>
+            </label>
+            <input id="electricityFcAmount" type="number"
+              [(ngModel)]="electricityFcAmount" name="electricityFcAmount"
+              (ngModelChange)="calculateBill()" min="0" step="0.01"
+              placeholder="0.00"
+              class="billing-input" />
+          </div>
+          <div>
+            <label for="electricitySharedRoomCount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
+              Divided by rooms
+            </label>
+            <input id="electricitySharedRoomCount" type="number"
+              [(ngModel)]="electricitySharedRoomCount" name="electricitySharedRoomCount"
+              (ngModelChange)="onElectricitySharedRoomCountChange()" min="1" step="1"
+              class="billing-input" />
+          </div>
+          <p class="self-end pb-3 text-xs text-gray-600">
+            Shared charge / room:
+            <strong>₱{{ electricitySharedChargePerRoom | number:'1.2-2' }}</strong>
+            <span *ngIf="electricitySharedTotal > 0" class="block text-gray-500">
+              (₱{{ (electricityVatcAmount ?? 0) | number:'1.2-2' }} + ₱{{ (electricityFcAmount ?? 0) | number:'1.2-2' }})
+              ÷ {{ electricitySharedRoomCount }} room(s)
+            </span>
           </p>
         </div>
 
         <div *ngIf="isUtilityBill" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label for="additionalUtilityCharges" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Other fees / taxes (₱)
-            </label>
-            <input id="additionalUtilityCharges" type="number"
-              [(ngModel)]="additionalUtilityCharges" name="additionalUtilityCharges"
-              (ngModelChange)="calculateBill()" min="0" step="0.01"
-              class="billing-input" />
-          </div>
-          <div>
-            <label for="additionalUtilityChargeDescription" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Fee / tax description
-            </label>
-            <input id="additionalUtilityChargeDescription" type="text"
-              [(ngModel)]="additionalUtilityChargeDescription"
-              name="additionalUtilityChargeDescription" maxlength="80"
-              placeholder="Optional"
-              class="billing-input" />
-          </div>
-        </div>
-
-        <div *ngIf="isUtilityBill" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
             <label for="utilityDueDate" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Due date
+              Due date <span class="text-red-700" aria-hidden="true">*</span>
             </label>
             <input id="utilityDueDate" type="date" [(ngModel)]="utilityDueDate"
               name="utilityDueDate" required
@@ -183,10 +242,11 @@
           </div>
           <div>
             <label for="lateSurchargeAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-              Surcharge after due date (₱)
+              Surcharge after due date (₱) <span class="font-normal normal-case tracking-normal text-gray-400">(optional)</span>
             </label>
             <input id="lateSurchargeAmount" type="number" [(ngModel)]="lateSurchargeAmount"
               name="lateSurchargeAmount" (ngModelChange)="calculateBill()" min="0" step="0.01"
+              placeholder="0.00"
               class="billing-input" />
           </div>
         </div>
@@ -196,7 +256,9 @@
 
         <div *ngIf="isUtilityBill" class="billing-form-col">
           <label for="computedUtilityAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-            {{ billTarget === 'room' ? 'Total room utility charge' : 'Total utility charge' }}
+            {{ billTarget === 'room'
+              ? (utilityType === 'water' ? 'Total room water bill' : 'Total room electricity bill')
+              : (utilityType === 'water' ? 'Total water bill' : 'Total electricity bill') }}
           </label>
           <input id="computedUtilityAmount" type="text" [value]="'₱' + amount.toLocaleString()" readonly
             title="Computed amount"
@@ -204,10 +266,15 @@
             aria-describedby="computedUtilityAmountHint"
             class="billing-input billing-input--readonly" />
           <p id="computedUtilityAmountHint" class="billing-field-hint">
-            Water: usage × rate; electricity: (current − previous reading) × rate; plus any listed fees/taxes.
+            <ng-container *ngIf="utilityType === 'water'; else electricityFormulaHint">
+              Total water bill amount due entered directly from the utility statement.
+            </ng-container>
+            <ng-template #electricityFormulaHint>
+              Energy charge ₱{{ electricityEnergyCharge | number:'1.2-2' }} + Shared charge ₱{{ electricitySharedChargePerRoom | number:'1.2-2' }}
+            </ng-template>
           </p>
-          <p *ngIf="lateSurchargeAmount > 0" class="billing-field-hint">
-            Late surcharge is shown separately and is not included in this bill's balance.
+          <p *ngIf="(lateSurchargeAmount ?? 0) > 0" class="billing-field-hint">
+            If unpaid after the due date, ₱{{ (lateSurchargeAmount ?? 0) | number:'1.2-2' }} will automatically be added to the balance due.
           </p>
           <p *ngIf="billTarget === 'tenant' && selectedTenant" class="billing-field-hint">
             {{ utilityDistributionDescription }}
@@ -272,7 +339,7 @@
         </div>
 
         <div class="billing-form-actions">
-          <p class="billing-field-hint" role="status">Complete the required bill details to enable generation. Existing billing calculations and workflows remain unchanged.</p>
+          <p class="billing-field-hint" role="status">{{ generateBillStatusHint }}</p>
           <button type="button" (click)="generateBill()"
             [disabled]="!canGenerateBill"
             class="billing-btn billing-btn-primary billing-btn-block">
@@ -381,10 +448,11 @@
               Amount Paid <span class="text-red-700" aria-hidden="true">*</span>
             </label>
             <div class="relative">
-              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-medium">₱</span>
+              <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 font-semibold" aria-hidden="true">₱</span>
               <input id="paymentAmount" type="number" [(ngModel)]="paymentAmount" name="paymentAmount" min="0.01" step="0.01"
                 placeholder="0.00"
-                class="billing-input pl-7"
+                class="billing-input"
+                style="padding-left: 2.25rem;"
                 aria-describedby="paymentAmountHint"
                 required />
             </div>
@@ -482,7 +550,7 @@
             <th class="text-left text-xs font-medium text-gray-400 uppercase tracking-wider pb-3">Balance Due</th>
             <th class="text-left text-xs font-medium text-gray-400 uppercase tracking-wider pb-3">Due Date</th>
             <th class="text-left text-xs font-medium text-gray-400 uppercase tracking-wider pb-3">Status</th>
-            <th class="text-left text-xs font-medium text-gray-400 uppercase tracking-wider pb-3">Statement</th>
+            <th class="text-left text-xs font-medium text-gray-400 uppercase tracking-wider pb-3">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
@@ -527,13 +595,31 @@
               </span>
             </td>
             <td data-label="Statement" class="py-3 pr-4">
-              <button *ngIf="bill.category === 'Utilities'" type="button"
-                aria-label="View utility statement"
-                class="text-red-700 underline underline-offset-2"
-                (click)="openUtilityStatement(bill)">
-                View / Print
-              </button>
-              <span *ngIf="bill.category !== 'Utilities'" class="text-gray-400">—</span>
+              <div class="flex items-center gap-1.5 whitespace-nowrap">
+                <button *ngIf="bill.category === 'Utilities'" type="button"
+                  title="View / Print statement"
+                  aria-label="View utility statement"
+                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                  (click)="openUtilityStatement(bill)">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </button>
+                <button *ngIf="canEditBill(bill)" type="button"
+                  title="Edit bill"
+                  [attr.aria-label]="'Edit ' + bill.category + ' bill for ' + bill.name"
+                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors hover:bg-red-50 hover:text-red-700"
+                  (click)="openEditBillModal(bill)">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                </button>
+                <span *ngIf="bill.category !== 'Utilities' && !canEditBill(bill)" class="text-gray-400">—</span>
+              </div>
             </td>
           </tr>
         </tbody>
@@ -576,7 +662,7 @@
           <div class="billing-meta-item"><dt class="billing-meta-label">Transaction reference</dt><dd class="billing-meta-value">{{ submission.transactionReference }}</dd></div>
           <div class="billing-meta-item"><dt class="billing-meta-label">Payment date</dt><dd class="billing-meta-value">{{ submission.paymentDate | date:'mediumDate' }}</dd></div>
           <div class="billing-meta-item"><dt class="billing-meta-label">Submitted</dt><dd class="billing-meta-value">{{ submittedAtForDisplay(submission.submittedAt) | date:'medium' }}</dd></div>
-          <div class="billing-meta-item"><dt class="billing-meta-label">Proof</dt><dd class="billing-meta-value"><a [href]="submission.proofImageUrl" target="_blank" rel="noopener noreferrer" class="billing-proof-link">Open payment screenshot</a></dd></div>
+          <div class="billing-meta-item"><dt class="billing-meta-label">Proof</dt><dd class="billing-meta-value"><button type="button" (click)="openPaymentProof(submission.proofImageUrl, submission.tenantName + ' · Payment Proof', submission.method + ' · Ref: ' + submission.transactionReference)" class="billing-proof-link">Open payment screenshot</button></dd></div>
         </dl>
 
         <div class="billing-reject-box">
@@ -634,10 +720,11 @@
         <p *ngIf="submission.rejectionReason" class="mt-1 text-sm text-red-700">
           Rejection reason: {{ submission.rejectionReason }}
         </p>
-        <a [href]="submission.proofImageUrl" target="_blank" rel="noopener noreferrer"
-          class="mt-2 inline-block billing-link">
+        <button type="button"
+          (click)="openPaymentProof(submission.proofImageUrl, submission.tenantName + ' · Submitted Proof', submission.method + ' · Ref: ' + submission.transactionReference)"
+          class="mt-2 inline-block billing-proof-link">
           Open submitted proof
-        </a>
+        </button>
       </article>
     </div>
   </section>
@@ -674,9 +761,10 @@
             <td data-label="Payment Date" class="py-3 pr-4 text-gray-500">{{ payment.paymentDate }}</td>
             <td data-label="Method" class="py-3 pr-4 text-gray-500">{{ payment.method }}</td>
             <td data-label="Proof" class="py-3 pr-4 text-gray-500">
-              <a *ngIf="payment.proofImageUrl; else noPaymentProof"
-                [href]="payment.proofImageUrl" target="_blank" rel="noopener noreferrer"
-                class="billing-link">View photo</a>
+              <button *ngIf="payment.proofImageUrl; else noPaymentProof"
+                type="button"
+                (click)="openPaymentProof(payment.proofImageUrl, getPaymentTenantName(payment) + ' · Payment Proof', payment.method + ' · ' + payment.paymentDate)"
+                class="billing-proof-link">View photo</button>
               <ng-template #noPaymentProof><span class="text-gray-400">No proof</span></ng-template>
             </td>
             <td data-label="Allocation" class="py-3 text-gray-500">
@@ -747,9 +835,133 @@
     (closed)="activeUtilityBill.set(null)">
   </app-utility-bill-statement>
 
+  <!-- In-page Payment Proof Viewer Modal -->
+  <div *ngIf="activePaymentProof() as proof"
+    class="thread-lightbox-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="payment-proof-modal-title"
+    tabindex="0"
+    (click)="closePaymentProof()"
+    (keydown.escape)="closePaymentProof()">
+    <div class="thread-lightbox" (click)="$event.stopPropagation()">
+      <div class="thread-lightbox-header">
+        <div class="min-w-0">
+          <div id="payment-proof-modal-title" class="thread-lightbox-meta">{{ proof.title }}</div>
+          <div *ngIf="proof.subtitle" class="text-xs text-slate-400 truncate">{{ proof.subtitle }}</div>
+        </div>
+        <div class="thread-lightbox-controls">
+          <button type="button" class="thread-lightbox-btn" autofocus
+            aria-label="Close payment proof viewer"
+            (click)="closePaymentProof()">
+            ✕
+          </button>
+        </div>
+      </div>
+      <div class="thread-lightbox-stage">
+        <img [src]="proof.url" [alt]="proof.title" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Unpaid Bill Modal -->
+  <div *ngIf="editingBill as bill"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="edit-bill-modal-title"
+    tabindex="0"
+    (click)="closeEditBillModal()"
+    (keydown.escape)="closeEditBillModal()">
+    <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl"
+      (click)="$event.stopPropagation()">
+      <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3">
+        <div>
+          <p class="billing-meta-label">Edit unpaid bill</p>
+          <h2 id="edit-bill-modal-title" class="text-lg font-bold text-gray-900">
+            {{ bill.category }} · {{ bill.name }}
+          </h2>
+          <p class="text-xs text-gray-500">Room {{ bill.room }} · Tenant balance will update automatically.</p>
+        </div>
+        <button type="button" class="text-sm font-semibold text-red-700 hover:underline"
+          [disabled]="savingBillEdit" (click)="closeEditBillModal()">Close</button>
+      </div>
+
+      <div *ngIf="isSharedSplitUtilityBill(bill)"
+        class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+        Note: This bill is part of a shared-room split (room total ₱{{ bill.utilityDetails!.roomTotalAmount | number:'1.2-2' }}).
+        Editing here updates only {{ bill.name }}'s share.
+      </div>
+
+      <div class="mt-4 space-y-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label for="editBillAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
+              Amount (₱) <span class="text-red-700" aria-hidden="true">*</span>
+            </label>
+            <input id="editBillAmount" type="number" [(ngModel)]="editBillAmount" name="editBillAmount"
+              min="0.01" step="0.01" required [disabled]="savingBillEdit"
+              class="billing-input" />
+          </div>
+          <div>
+            <label for="editBillDueDate" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
+              Due Date <span class="text-red-700" aria-hidden="true">*</span>
+            </label>
+            <input id="editBillDueDate" type="date" [(ngModel)]="editBillDueDate" name="editBillDueDate"
+              required [disabled]="savingBillEdit"
+              class="billing-input" />
+          </div>
+        </div>
+
+        <div *ngIf="canEditBillOverdueSurcharge(bill)">
+          <label for="editBillOverdueSurcharge" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
+            Surcharge after due date (₱) <span class="font-normal normal-case tracking-normal text-gray-400">(optional)</span>
+          </label>
+          <input id="editBillOverdueSurcharge" type="number" [(ngModel)]="editBillOverdueSurcharge"
+            name="editBillOverdueSurcharge" min="0" step="0.01" placeholder="0.00" [disabled]="savingBillEdit"
+            class="billing-input" />
+        </div>
+
+        <div>
+          <label for="editBillDescription" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
+            Description
+          </label>
+          <input id="editBillDescription" type="text" [(ngModel)]="editBillDescription"
+            name="editBillDescription" maxlength="160" [disabled]="savingBillEdit"
+            class="billing-input" />
+        </div>
+
+        <div>
+          <label for="editBillReason" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
+            Reason for edit <span class="font-normal normal-case tracking-normal text-gray-400">(optional audit note)</span>
+          </label>
+          <input id="editBillReason" type="text" [(ngModel)]="editBillReason"
+            name="editBillReason" maxlength="300" [disabled]="savingBillEdit"
+            placeholder="e.g., Corrected submeter reading typo"
+            class="billing-input" />
+        </div>
+
+        <p *ngIf="editBillError" class="billing-alert billing-alert--error" role="alert">{{ editBillError }}</p>
+      </div>
+
+      <div class="mt-5 flex justify-end gap-2 border-t border-gray-100 pt-3">
+        <button type="button" class="billing-btn billing-btn-ghost" [disabled]="savingBillEdit"
+          (click)="closeEditBillModal()">Cancel</button>
+        <button type="button" class="billing-btn billing-btn-primary"
+          [disabled]="!canSaveBillEdit" (click)="saveBillEdit()">
+          {{ savingBillEdit ? 'Saving…' : 'Save changes' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Status toast -->
   <div *ngIf="showToast" class="billing-toast-wrap" role="status" aria-live="polite" aria-atomic="true">
-    <div class="billing-toast">{{ toastMessage }}</div>
+    <div class="billing-toast"
+      [class.billing-toast--error]="toastIsError"
+      [class.billing-toast--success]="!toastIsError">
+      {{ toastMessage }}
+    </div>
   </div>
 
 </div>

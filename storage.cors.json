@@ -1,6 +1,6 @@
 [
   {
-    "origin": ["http://localhost:4200"],
+    "origin": ["http://localhost:4200", "https://bulongkingsly.github.io"],
     "method": ["GET", "HEAD", "PUT", "POST", "OPTIONS"],
     "responseHeader": ["Authorization", "Content-Type", "x-goog-resumable"],
     "maxAgeSeconds": 3600

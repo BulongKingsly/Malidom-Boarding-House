@@ -23,6 +23,7 @@ import { TransferRequest, TransferService } from '../transfer.service';
 import { TenantReport, TenantReportService } from '../tenant-report.service';
 import { CommunityNotificationService } from '../community-notification.service';
 import { compressImageFile } from '../image-compression';
+import { SessionTimeoutService } from '../session-timeout.service';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -96,6 +97,7 @@ export class AdminDashboard implements OnInit {
   private readonly communityNotifications = inject(CommunityNotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly sanitizer = inject(DomSanitizer);
+  public readonly sessionTimeout = inject(SessionTimeoutService);
 
   @ViewChild('accountMenu') private accountMenu?: ElementRef<HTMLElement>;
 
@@ -205,6 +207,12 @@ export class AdminDashboard implements OnInit {
   }
 
   ngOnInit(): void {
+    this.sessionTimeout.startSession();
+    this.sessionTimeout.expired$
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.logout());
+    this.destroyRef.onDestroy(() => this.sessionTimeout.endSession());
+
     const user = this.authService.getCurrentUser();
     this.adminName = user?.fullname || user?.email || this.adminName;
     this.adminInitials = this.adminName
@@ -1081,6 +1089,7 @@ export class AdminDashboard implements OnInit {
 
   logout(): void {
     this.dropdownOpen = false;
+    this.sessionTimeout.endSession();
     this.authService.logout();
     this.router.navigate(['/login']);
   }

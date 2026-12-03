@@ -185,6 +185,22 @@
       [class.lg:ml-60]="sidebarOpen"
       [class.lg:ml-16]="!sidebarOpen">
 
+      <!-- Session Warning -->
+      <div *ngIf="sessionTimeout.warning$ | async"
+        role="alert"
+        class="mx-4 mt-4 sm:mx-6 lg:mx-8 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-start gap-2">
+          <svg class="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86l-7.5 13A1 1 0 003.66 18h16.68a1 1 0 00.87-1.5l-7.5-13a1 1 0 00-1.74 0z"/>
+          </svg>
+          <span><strong>Session expiring soon:</strong> {{ sessionTimeout.timeRemaining$ | async | number:'1.0-0' }} seconds remaining due to inactivity.</span>
+        </div>
+        <button type="button" (click)="sessionTimeout.extendSession()"
+          class="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-xs font-medium hover:bg-amber-800 transition-colors cursor-pointer">
+          Stay signed in
+        </button>
+      </div>
+
       <!-- Router Outlet for child routes -->
       <router-outlet></router-outlet>
 

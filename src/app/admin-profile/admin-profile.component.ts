@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -92,6 +92,17 @@ export class AdminProfileComponent implements OnInit {
       return;
     }
 
+    const trimmedName = this.draft.name.trim();
+    const trimmedPhone = this.draft.phone.trim();
+    if (!trimmedName || trimmedName.length > 120) {
+      this.statusMessage = 'Enter a display name between 1 and 120 characters.';
+      return;
+    }
+    if (trimmedPhone.length > 30) {
+      this.statusMessage = 'Phone number must be 30 characters or fewer.';
+      return;
+    }
+
     this.isSaving = true;
     this.saveSuccess = false;
     this.statusMessage = '';
@@ -107,16 +118,16 @@ export class AdminProfileComponent implements OnInit {
       }
 
       await updateDoc(doc(this.firestore, 'users', user.id), {
-        fullname: this.draft.name.trim(),
-        phone: this.draft.phone.trim(),
+        fullname: trimmedName,
+        phone: trimmedPhone,
         ...(photoURL ? { photoURL } : {}),
         updatedAt: new Date().toISOString()
       });
 
       this.profile = {
         ...this.draft,
-        name: this.draft.name.trim(),
-        phone: this.draft.phone.trim(),
+        name: trimmedName,
+        phone: trimmedPhone,
         photoURL
       };
       this.draft = { ...this.profile };

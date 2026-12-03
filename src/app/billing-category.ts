@@ -40,7 +40,7 @@ export const ADMIN_BILL_CATEGORIES = [
 ] as const satisfies readonly BillCategory[];
 
 export function isOverdueSurchargeEligibleCategory(category: BillCategory): boolean {
-  return category !== 'Utilities' && category !== 'Penalties';
+  return category !== 'Penalties';
 }
 
 export function normalizeOverdueSurchargeAmount(value: unknown): number {

@@ -119,3 +119,31 @@ test('splits shared-room bills by occupant count and assigns rounding remainder 
   assert.equal(shares.reduce((total, share) => total + share, 0), 10);
   assert.deepEqual(splitAmountByOccupants(100, [1, 2]), [33.33, 66.67]);
 });
+
+test('applies configured overdue surcharge to overdue Utilities bills after due date', () => {
+  const { getEffectiveBillAmounts } = require('../lib/billing-extension.js');
+  const beforeDue = getEffectiveBillAmounts({
+    category: 'Utilities',
+    amount: 400,
+    amountPaid: 0,
+    balanceDue: 400,
+    dueDate: '2026-12-10',
+    overdueSurcharge: 50,
+    status: 'Unpaid'
+  }, '2026-12-10');
+  assert.equal(beforeDue.surchargeApplicableNow, false);
+  assert.equal(beforeDue.balanceDue, 400);
+
+  const afterDue = getEffectiveBillAmounts({
+    category: 'Utilities',
+    amount: 400,
+    amountPaid: 0,
+    balanceDue: 400,
+    dueDate: '2026-12-10',
+    overdueSurcharge: 50,
+    status: 'Unpaid'
+  }, '2026-12-11');
+  assert.equal(afterDue.surchargeApplicableNow, true);
+  assert.equal(afterDue.effectiveTotal, 450);
+  assert.equal(afterDue.balanceDue, 450);
+});

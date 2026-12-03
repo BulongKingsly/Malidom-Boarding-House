@@ -12,11 +12,11 @@
       <button type="button" class="statement-print" (click)="print()">Print bill</button>
     </div>
 
-    <article class="utility-statement-print">
+    <article #statementPrint class="utility-statement-print">
       <header class="statement-header">
         <div>
           <p class="statement-brand">Malidom Boarding</p>
-          <h1 id="utility-statement-title">Utility Bill Statement</h1>
+          <h1 id="utility-statement-title">{{ statementTitle }}</h1>
           <p class="statement-subtitle">Detailed utility charges and payment summary</p>
         </div>
         <div class="statement-number">
@@ -53,14 +53,20 @@
           <tr><th>Description</th><th>Usage / Basis</th><th>Rate</th><th>Amount</th></tr>
         </thead>
         <tbody>
-          <tr *ngIf="details.waterUnits > 0">
+          <tr *ngIf="isFlatWaterBill">
+            <td>Water</td>
+            <td>Statement total for reading period</td>
+            <td>—</td>
+            <td>₱{{ flatWaterAmount | number:'1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="!isFlatWaterBill && details.waterUnits > 0">
             <td>Water</td>
             <td>{{ details.waterUnits | number:'1.0-2' }} unit(s)</td>
             <td>₱{{ details.waterRate | number:'1.2-2' }} / unit</td>
             <td>₱{{ details.waterUnits * details.waterRate | number:'1.2-2' }}</td>
           </tr>
-          <tr *ngIf="electricityUnits > 0">
-            <td>Electricity</td>
+          <tr *ngIf="!isFlatWaterBill && electricityUnits > 0">
+            <td>Electricity (E.R)</td>
             <td>
               {{ details.electricityPreviousReading | number:'1.0-2' }} –
               {{ details.electricityCurrentReading | number:'1.0-2' }}
@@ -69,13 +75,22 @@
             <td>₱{{ details.electricityRate | number:'1.2-2' }} / kWh</td>
             <td>₱{{ electricityUnits * details.electricityRate | number:'1.2-2' }}</td>
           </tr>
-          <tr *ngIf="details.additionalCharges > 0">
+          <tr *ngIf="hasSharedElectricityBreakdown">
+            <td>Shared charges (VATC + FC)</td>
+            <td>
+              (₱{{ details.vatcAmount ?? 0 | number:'1.2-2' }} + ₱{{ details.fcAmount ?? 0 | number:'1.2-2' }})
+              ÷ {{ details.sharedRoomCount }} room(s)
+            </td>
+            <td>1 / {{ details.sharedRoomCount }} share</td>
+            <td>₱{{ sharedElectricityCharge | number:'1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="!isFlatWaterBill && !hasSharedElectricityBreakdown && details.additionalCharges > 0">
             <td>{{ details.additionalChargeDescription || 'Other fees / taxes' }}</td>
             <td>—</td>
             <td>—</td>
             <td>₱{{ details.additionalCharges | number:'1.2-2' }}</td>
           </tr>
-          <tr *ngIf="details.waterUnits === 0 && electricityUnits === 0 && details.additionalCharges === 0">
+          <tr *ngIf="!hasLineItems">
             <td colspan="4" class="statement-empty">Utility usage details were not recorded.</td>
           </tr>
         </tbody>
@@ -98,15 +113,19 @@
 
       <div class="statement-totals">
         <div><span>Bill total</span><strong>₱{{ bill().amount | number:'1.2-2' }}</strong></div>
+        <div *ngIf="isSurchargeApplied">
+          <span>Overdue surcharge (applied)</span>
+          <strong>₱{{ configuredSurcharge | number:'1.2-2' }}</strong>
+        </div>
         <div><span>Paid</span><strong>₱{{ bill().amountPaid | number:'1.2-2' }}</strong></div>
         <div class="statement-balance"><span>Balance due</span><strong>₱{{ bill().balanceDue | number:'1.2-2' }}</strong></div>
-        <div *ngIf="bill().utilityDetails?.lateSurchargeAmount">
+        <div *ngIf="configuredSurcharge > 0 && !isSurchargeApplied && bill().balanceDue > 0">
           <span>Surcharge after due date</span>
-          <strong>₱{{ bill().utilityDetails!.lateSurchargeAmount | number:'1.2-2' }}</strong>
+          <strong>₱{{ configuredSurcharge | number:'1.2-2' }}</strong>
         </div>
-        <div *ngIf="bill().utilityDetails?.lateSurchargeAmount" class="statement-balance">
+        <div *ngIf="configuredSurcharge > 0 && !isSurchargeApplied && bill().balanceDue > 0" class="statement-balance">
           <span>Total if paid after due date</span>
-          <strong>₱{{ bill().balanceDue + bill().utilityDetails!.lateSurchargeAmount | number:'1.2-2' }}</strong>
+          <strong>₱{{ bill().balanceDue + configuredSurcharge | number:'1.2-2' }}</strong>
         </div>
       </div>
 

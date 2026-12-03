@@ -89,9 +89,21 @@ service cloud.firestore {
         || signedIn()
           && request.auth.uid == uid
           && resource.data.role == 'admin'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'updatedAt'])
-          && request.resource.data.phone is string
-          && request.resource.data.phone.size() <= 30;
+          && resource.data.accountStatus == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['fullname', 'phone', 'photoURL', 'updatedAt'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['fullname'])
+            || (request.resource.data.fullname is string
+              && request.resource.data.fullname.size() > 0
+              && request.resource.data.fullname.size() <= 120))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+            || (request.resource.data.phone is string
+              && request.resource.data.phone.size() <= 30))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL'])
+            || (request.resource.data.photoURL is string
+              && request.resource.data.photoURL.size() <= 3000))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt'])
+            || request.resource.data.updatedAt is string);
       allow create, delete: if false;
     }
 

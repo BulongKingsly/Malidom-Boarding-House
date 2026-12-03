@@ -481,6 +481,39 @@ export class AuthService {
     return response.data;
   }
 
+  async updateTenantBill(input: {
+    billId: string;
+    amount: number;
+    dueDate: string;
+    description?: string;
+    overdueSurcharge?: number;
+    editReason?: string;
+  }): Promise<{
+    billId: string;
+    tenantId: string;
+    balance: number;
+    amount: number;
+    balanceDue: number;
+    status: string;
+  }> {
+    if (!this.functions) {
+      throw new Error('Firebase Functions is not configured.');
+    }
+    const updateBill = httpsCallable<
+      typeof input,
+      {
+        billId: string;
+        tenantId: string;
+        balance: number;
+        amount: number;
+        balanceDue: number;
+        status: string;
+      }
+    >(this.functions, 'updateTenantBill');
+    const response = await updateBill(input);
+    return response.data;
+  }
+
   async createRoomBill(input: ({
     tenantId: string;
     roomNumber?: never;

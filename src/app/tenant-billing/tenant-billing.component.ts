@@ -173,6 +173,8 @@ export class TenantBillingComponent implements OnInit {
       description: bill.description,
       lastPaymentDate: bill.lastPaymentDate,
       createdAt: bill.createdAt,
+      overdueSurcharge: this.billConfiguredOverdueSurcharge(bill),
+      overdueSurchargeApplied: this.billDisplayedOverdueSurcharge(bill) > 0,
       utilityDetails: bill.utilityDetails
     });
   }

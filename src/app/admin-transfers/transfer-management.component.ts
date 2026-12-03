@@ -26,6 +26,7 @@ export class TransferManagementComponent implements OnInit {
   remarks: Record<string, string> = {};
   /** Feedback shown under a request after an action. */
   feedback: Record<string, { text: string; error: boolean }> = {};
+  processingId: string | null = null;
 
   ngOnInit(): void {
     this.transferService.requests$
@@ -41,9 +42,17 @@ export class TransferManagementComponent implements OnInit {
     return filter === 'All' ? this.requests.length : this.requests.filter((r) => r.status === filter).length;
   }
 
-  approve(request: TransferRequest): void {
-    const result = this.transferService.approve(request.id, this.adminName(), this.remarks[request.id]);
-    this.feedback[request.id] = { text: result.message, error: !result.success };
+  async approve(request: TransferRequest): Promise<void> {
+    if (this.processingId) {
+      return;
+    }
+    this.processingId = request.id;
+    try {
+      const result = await this.transferService.approve(request.id, this.adminName(), this.remarks[request.id]);
+      this.feedback[request.id] = { text: result.message, error: !result.success };
+    } finally {
+      this.processingId = null;
+    }
   }
 
   reject(request: TransferRequest): void {

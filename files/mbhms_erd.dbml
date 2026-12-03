@@ -1,0 +1,385 @@
+// Malidom Boarding House Management System (MBHMS) - Crow's Foot ERD (DBML)
+// Paste this file directly into https://dbdiagram.io/d to generate high-resolution PNG/SVG/PDF ERD images
+// matching the style of Section 4 (Data Design) in reference.pdf.
+
+Project MBHMS {
+  database_type: 'Cloud Firestore (NoSQL Document DB)'
+  Note: 'Malidom Boarding House Management System (MBHMS) - SDD Section 4 Data Design'
+}
+
+// ==========================================
+// Domain 1: Identity, Onboarding & Occupancy
+// ==========================================
+TableGroup Identity_Onboarding_Occupancy {
+  users
+  applications
+  rooms
+  tenants
+}
+
+Table users {
+  uid varchar(28) [pk, note: 'Firebase Auth UID']
+  email varchar(100) [unique, not null]
+  fullname varchar(120)
+  phone varchar(30)
+  role enum [not null, note: 'admin, tenant']
+  accountStatus enum [not null, note: 'active, inactive, pending, pending_activation, under_review, rejected, unverified']
+  approvedApplicationId varchar(20) [ref: > applications.applicationId]
+  photoURL text
+  createdAt datetime [not null]
+  updatedAt datetime [not null]
+}
+
+Table applications {
+  applicationId varchar(20) [pk]
+  fullname varchar(120) [not null]
+  email varchar(100) [not null]
+  phone varchar(40) [not null]
+  preferredRoom varchar(10) [not null, ref: > rooms.roomId]
+  numberOfOccupants integer [not null]
+  desiredMoveInDate date [not null]
+  notes text
+  smsConsent boolean [not null]
+  smsConsentVersion varchar(30)
+  status enum [not null, note: 'Pending, Under Review, Approved, Rejected']
+  submittedAt datetime [not null]
+  reviewedAt datetime
+  reviewedBy varchar(28) [ref: > users.uid]
+  reviewNote text
+  rejectionReason text
+  relatedUserId varchar(28) [ref: - users.uid]
+}
+
+Table rooms {
+  roomId varchar(6) [pk, note: 'Matches room number string']
+  number integer [unique, not null]
+  status enum [not null, note: 'vacant, occupied, maintenance']
+  roomType enum [note: 'Single, Shared, Suite']
+  maxOccupancyCapacity integer
+  currentOccupants integer
+  monthlyRent decimal(10,2)
+  securityDepositAmount decimal(10,2)
+  description text
+  imageUrl text
+  imageUrls array [note: 'Up to 8 URLs']
+}
+
+Table tenants {
+  tenantId varchar(28) [pk, ref: - users.uid, note: '1:1 with Firebase Auth UID']
+  name varchar(120) [not null]
+  email varchar(100) [unique, not null]
+  phone varchar(40) [not null]
+  address varchar(255)
+  emergencyContact varchar(255)
+  roomNumber varchar(6) [not null, ref: > rooms.roomId]
+  roomType enum [note: 'Single, Shared, Suite']
+  numberOfOccupants integer
+  maxOccupancyCapacity integer
+  leaseType enum [note: 'Temporary, Regular']
+  leaseStatus enum [note: 'pending, active']
+  desiredMoveInDate date
+  leaseStartDate date
+  leaseEndDate date
+  rentAmount decimal(10,2) [not null]
+  securityDepositAmount decimal(10,2)
+  securityDepositMonths integer
+  status enum [not null, note: 'active, inactive, pending']
+  balance decimal(10,2) [not null, note: 'Negative=owed, Positive=credit']
+  registeredDate date [not null]
+  smsConsent boolean
+  smsConsentVersion varchar(30)
+  smsConsentUpdatedAt datetime
+}
+
+// ======================================================
+// Domain 2: Billing, Deposits & Payment Verification
+// ======================================================
+TableGroup Billing_And_Payments {
+  bills
+  bill_sms_reminders
+  securityDeposits
+  paymentSettings
+  paymentSubmissions
+  paymentSubmissionLocks
+  payments
+}
+
+Table bills {
+  billId varchar(64) [pk, note: 'Auto-ID, lease-advance-{uid}, or rent-{uid}-{YYYY-MM}']
+  tenantId varchar(28) [not null, ref: > tenants.tenantId]
+  tenantEmail varchar(100)
+  tenantName varchar(120)
+  roomNumber varchar(6) [ref: > rooms.roomId]
+  category enum [not null, note: 'Rent, Utilities, Internet Fees, Penalties, Additional Charges']
+  description varchar(255)
+  advanceRentMonths integer
+  amount decimal(10,2) [not null]
+  amountPaid decimal(10,2) [not null]
+  balanceDue decimal(10,2) [not null]
+  dueDate date [not null]
+  status enum [not null, note: 'Unpaid, Partially Paid, Paid']
+  overdueSurcharge decimal(10,2)
+  overdueSurchargeApplied boolean
+  overdueSurchargeAppliedAt timestamp
+  utilityDetails json [note: 'Meter readings, rates & room total for Utilities']
+  lastPaymentDate date
+  createdAt timestamp [not null]
+}
+
+Table bill_sms_reminders {
+  billId varchar(64) [pk, ref: > bills.billId, note: 'Subcollection: bills/{billId}/smsReminders']
+  reminderType enum [pk, note: 'five-days-before, due-date']
+  dueDate date [not null]
+  status enum [not null]
+  startedAt timestamp [not null]
+  completedAt timestamp
+}
+
+Table securityDeposits {
+  depositId varchar(28) [pk, ref: - tenants.tenantId]
+  tenantId varchar(28) [unique, not null, ref: - tenants.tenantId]
+  tenantEmail varchar(100)
+  tenantName varchar(120)
+  roomNumber varchar(6) [ref: > rooms.roomId]
+  amount decimal(10,2) [not null]
+  amountPaid decimal(10,2) [not null]
+  balanceDue decimal(10,2) [not null]
+  months integer
+  dueDate date [not null]
+  status enum [not null, note: 'Unpaid, Paid']
+  createdAt timestamp [not null]
+}
+
+Table paymentSettings {
+  methodId enum [pk, note: 'gcash, bank']
+  enabled boolean [not null]
+  accountName varchar(120)
+  mobileNumber varchar(30)
+  bankName varchar(120)
+  accountHolderName varchar(120)
+  accountNumber varchar(60)
+  instructions varchar(500)
+  qrImageUrl text
+  qrImagePath varchar(300)
+  updatedAt timestamp
+  updatedBy varchar(28) [ref: > users.uid]
+}
+
+Table paymentSubmissions {
+  submissionId varchar(20) [pk]
+  tenantId varchar(28) [not null, ref: > tenants.tenantId]
+  tenantEmail varchar(100) [not null]
+  tenantName varchar(120) [not null]
+  roomNumber varchar(6) [ref: > rooms.roomId]
+  amount decimal(10,2) [not null]
+  method enum [not null, note: 'GCash, Bank']
+  paymentDate date [not null]
+  transactionReference varchar(100) [not null]
+  proofImagePath varchar(300) [not null]
+  proofImageUrl text [not null]
+  target enum [not null, note: 'bills, credit']
+  billIds array [note: 'Array of bills.billId (logical M:N)']
+  billCategories array
+  status enum [not null, note: 'PENDING_VERIFICATION, VERIFIED, REJECTED']
+  submittedAt timestamp [not null]
+  reviewedBy varchar(28) [ref: > users.uid]
+  reviewedAt timestamp
+  verifiedBy varchar(28) [ref: > users.uid]
+  verifiedAt timestamp
+  rejectedBy varchar(28) [ref: > users.uid]
+  rejectedAt timestamp
+  rejectionReason varchar(500)
+  officialPaymentId varchar(20) [ref: - payments.paymentId]
+}
+
+Table paymentSubmissionLocks {
+  lockId varchar(64) [pk, note: 'SHA-256 of tenantId:target:billId']
+  tenantId varchar(28) [not null, ref: > tenants.tenantId]
+  submissionId varchar(20) [not null, ref: > paymentSubmissions.submissionId]
+  createdAt timestamp [not null]
+}
+
+Table payments {
+  paymentId varchar(20) [pk]
+  tenantId varchar(28) [not null, ref: > tenants.tenantId]
+  tenantEmail varchar(100)
+  amount decimal(10,2) [not null]
+  method enum [not null, note: 'Cash, GCash, Bank, Account Credit']
+  paymentDate date [not null]
+  target enum [note: 'bills, credit']
+  transactionReference varchar(100)
+  proofImagePath varchar(300)
+  proofImageUrl text
+  appliedToBill decimal(10,2)
+  appliedToBillId varchar(64) [ref: > bills.billId]
+  appliedToBillIds array [note: 'Array of bills.billId']
+  appliedToBillCategory varchar(150)
+  appliedToRent decimal(10,2)
+  appliedToSecurityDeposit decimal(10,2)
+  securityDepositId varchar(28) [ref: > securityDeposits.depositId]
+  accountCredit decimal(10,2)
+  balanceAfter decimal(10,2)
+  verifiedBy varchar(28) [ref: > users.uid]
+  verifiedAt timestamp
+  createdAt timestamp [not null]
+}
+
+// ======================================================
+// Domain 3: Requests, Reports & Room Transfers
+// ======================================================
+TableGroup Requests_And_Reports {
+  maintenanceRequests
+  tenantReports
+  transferRequests
+}
+
+Table maintenanceRequests {
+  requestId varchar(20) [pk]
+  tenantId varchar(28) [ref: > tenants.tenantId]
+  tenant varchar(120) [not null]
+  tenantEmail varchar(100) [not null]
+  room varchar(6) [not null, ref: > rooms.roomId]
+  title varchar(150) [not null]
+  description text [not null]
+  priority enum [not null, note: 'High, Medium, Low']
+  status enum [not null, note: 'Pending, In Progress, Needs Information, Resolved']
+  imageUrls array
+  reply text
+  tenantResponse text
+  tenantResponseAt datetime
+  updated datetime [not null]
+  statusHistory json [note: 'Array of RequestActivity']
+}
+
+Table tenantReports {
+  reportId varchar(20) [pk]
+  type enum [not null, note: 'Complaint, Billing Extension, Lease Renewal, Property Damage Incident']
+  tenantId varchar(28) [ref: > tenants.tenantId]
+  tenant varchar(120) [not null]
+  tenantEmail varchar(100) [not null]
+  room varchar(6) [not null, ref: > rooms.roomId]
+  subject varchar(150) [not null]
+  description text [not null]
+  status enum [not null, note: 'Pending, Under Review, In Progress, Needs Information, Approved, Rejected, Resolved']
+  priority enum [not null, note: 'Normal']
+  date datetime [not null]
+  updatedAt datetime
+  decidedAt datetime
+  reply text
+  tenantResponse text
+  tenantResponseAt datetime
+  imageUrls array
+  billId varchar(64) [ref: > bills.billId]
+  billCategory varchar(40)
+  requestedDueDate date
+  currentLeaseEndDate date
+  requestedLeaseEndDate date
+  approvedLeaseEndDate date
+  incidentDate date
+  statusHistory json [note: 'Array of RequestActivity']
+}
+
+Table transferRequests {
+  requestId varchar(24) [pk]
+  tenantRecordId varchar(28) [ref: > tenants.tenantId]
+  tenantEmail varchar(100) [not null]
+  tenantName varchar(120) [not null]
+  occupants integer [not null]
+  currentRoom varchar(6) [not null, ref: > rooms.roomId]
+  requestedRoom varchar(6) [not null, ref: > rooms.roomId]
+  reason text [not null]
+  status enum [not null, note: 'Pending, Approved, Rejected']
+  createdAt datetime [not null]
+  decidedAt datetime
+  decidedBy varchar(120)
+  remarks text
+  executed boolean
+  statusHistory json [note: 'Array of RequestActivity']
+}
+
+// ======================================================
+// Domain 4: Announcements, Threads & Delivery Logs
+// ======================================================
+TableGroup Announcements_And_Notifications {
+  communityNotifications
+  community_comments
+  community_post_reactions
+  community_comment_reactions
+  communityNotificationReads
+  notifications
+  smsDeliveryAttempts
+  notificationDeliveryEvents
+}
+
+Table communityNotifications {
+  notificationId varchar(128) [pk]
+  title varchar(120) [not null]
+  message text [not null]
+  audience enum [not null, note: 'general, rooms']
+  emergency boolean [not null]
+  roomNumbers array
+  recipientEmails array
+  imageUrls array
+  authorId varchar(28) [not null, ref: > users.uid]
+  createdAt datetime [not null]
+  lastActivityAt datetime [not null]
+  commentCount integer [not null]
+  reactionCounts json
+}
+
+Table community_comments {
+  commentId varchar(128) [pk, note: 'Subcollection: communityNotifications/{notificationId}/comments']
+  notificationId varchar(128) [not null, ref: > communityNotifications.notificationId]
+  parentCommentId varchar(128) [ref: > community_comments.commentId]
+  authorId varchar(28) [not null, ref: > users.uid]
+  authorEmail varchar(100) [not null]
+  authorName varchar(120) [not null]
+  authorRole enum [not null, note: 'admin, tenant']
+  body text [not null]
+  imageUrls array
+  reactionCounts json
+  createdAt datetime [not null]
+}
+
+Table community_post_reactions {
+  uid varchar(28) [pk, ref: > users.uid]
+  notificationId varchar(128) [pk, ref: > communityNotifications.notificationId]
+  reaction enum [not null, note: 'like, heart, care, haha, wow, sad, angry']
+  updatedAt datetime [not null]
+}
+
+Table community_comment_reactions {
+  uid varchar(28) [pk, ref: > users.uid]
+  commentId varchar(128) [pk, ref: > community_comments.commentId]
+  reaction enum [not null, note: 'like, heart, care, haha, wow, sad, angry']
+  updatedAt datetime [not null]
+}
+
+Table communityNotificationReads {
+  uid varchar(28) [pk, ref: > users.uid]
+  notificationId varchar(128) [pk, ref: > communityNotifications.notificationId]
+  lastViewedActivityAt datetime [not null]
+}
+
+Table notifications {
+  notificationId varchar(128) [pk]
+  recipient varchar(110) [not null, note: 'admin or tenant:<email>']
+  title varchar(160) [not null]
+  message text [not null]
+  type enum [not null, note: 'applications, bills, announcements, requests']
+  read boolean [not null]
+  createdAt datetime [not null]
+  link varchar(100)
+}
+
+Table smsDeliveryAttempts {
+  deliveryId varchar(64) [pk, note: 'SHA-256 idempotency hash (server-only)']
+  status enum [not null]
+  startedAt timestamp [not null]
+  completedAt timestamp
+}
+
+Table notificationDeliveryEvents {
+  eventId varchar(64) [pk, note: 'SHA-256 idempotency hash (server-only)']
+  createdAt timestamp [not null]
+}

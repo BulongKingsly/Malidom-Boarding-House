@@ -41,7 +41,7 @@ import {
 } from '../billing-category';
 import { Room, Tenant, TenantService } from '../tenant-management/tenant.service';
 import { UtilityBillStatementComponent } from '../utility-bill-statement.component';
-import { UtilityBillDetails, UtilityBillStatementData } from '../utility-bill.model';
+import { UtilityBillDetails, UtilityBillStatementData, UtilityBillType } from '../utility-bill.model';
 import { PaymentSubmission } from '../payment-submission.model';
 
 interface BillRecord {
@@ -99,6 +99,12 @@ interface PaymentRecord {
   accountCredit?: number;
 }
 
+interface PaymentProofPreview {
+  url: string;
+  title: string;
+  subtitle?: string;
+}
+
 interface SharedRoomBillOption {
   roomNumber: string;
   tenants: Tenant[];
@@ -123,6 +129,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
   readonly Math = Math;
   readonly activeBillDescription = signal<BillDescriptionPopup | null>(null);
   readonly activeUtilityBill = signal<UtilityBillStatementData | null>(null);
+  readonly activePaymentProof = signal<PaymentProofPreview | null>(null);
 
   @ViewChild('adminBillDescriptionDialog', { static: true })
   private adminBillDescriptionDialog!: ElementRef<HTMLDialogElement>;
@@ -137,18 +144,23 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
   chargeDescription = '';
   chargeAmount: number | null = null;
   chargeDueDate = this.getDefaultDueDate();
-  overdueSurcharge = 0;
+  overdueSurcharge: number | null = 0;
+  utilityType: UtilityBillType = 'water';
   utilityPeriodStart = this.getDefaultUtilityPeriodStart();
   utilityPeriodEnd = this.getTodayDate();
   utilityDueDate = this.getDefaultDueDate();
-  waterUnits = 0;
-  waterRate = 10;
-  electricityPreviousReading = 0;
-  electricityCurrentReading = 0;
-  electricityRate = 8;
-  additionalUtilityCharges = 0;
-  additionalUtilityChargeDescription = '';
-  lateSurchargeAmount = 0;
+  waterTotalAmount: number | null = null;
+  electricityPreviousReading: number | null = 0;
+  electricityCurrentReading: number | null = 0;
+  electricityRate: number | null = 11;
+  electricityVatcAmount: number | null = 0;
+  electricityFcAmount: number | null = 0;
+  electricitySharedRoomCount: number | null = 4;
+  electricitySharedRoomCountTouched = false;
+  electricityPreviousReadingAutoFilled = false;
+  electricityPreviousReadingSourceRoom = '';
+  electricityCyclePreserved = false;
+  lateSurchargeAmount: number | null = 0;
   utilityValidationError = '';
   amount: number = 0;
 
@@ -176,9 +188,21 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
   paymentReviewingId: string | null = null;
   paymentRejectionReasons: Record<string, string> = {};
 
+  // Edit Bill Modal
+  editingBill: BillRecord | null = null;
+  editBillAmount: number | null = null;
+  editBillDueDate = '';
+  editBillDescription = '';
+  editBillOverdueSurcharge: number | null = 0;
+  editBillReason = '';
+  editBillError = '';
+  savingBillEdit = false;
+
   // Toast
   showToast: boolean = false;
   toastMessage: string = '';
+  toastIsError: boolean = false;
+  private toastTimerId: ReturnType<typeof setTimeout> | null = null;
 
   private readonly firestore = inject(Firestore, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
@@ -218,7 +242,15 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       });
     this.tenantService.tenants$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(tenants => this.tenants = tenants);
+      .subscribe(tenants => {
+        this.tenants = tenants;
+        if (!this.electricitySharedRoomCountTouched) {
+          this.electricitySharedRoomCount = this.defaultSharedElectricityRoomCount;
+          if (this.isUtilityBill && this.utilityType === 'electricity') {
+            this.calculateBill();
+          }
+        }
+      });
     this.tenantService.rooms$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(rooms => this.rooms = rooms);
@@ -468,56 +500,253 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     }
   }
 
+  onUtilityTypeChange(type: UtilityBillType): void {
+    this.utilityType = type;
+    this.utilityValidationError = '';
+    if (type === 'electricity') {
+      this.prefillPreviousElectricityReading();
+    } else {
+      this.electricityPreviousReadingAutoFilled = false;
+      this.electricityPreviousReadingSourceRoom = '';
+      this.electricityCyclePreserved = false;
+    }
+    this.calculateBill();
+  }
+
+  onGenerateTenantChange(): void {
+    this.prefillPreviousElectricityReading();
+  }
+
+  onGenerateRoomChange(): void {
+    this.prefillPreviousElectricityReading();
+  }
+
+  onElectricityPreviousReadingInput(): void {
+    this.electricityPreviousReadingAutoFilled = false;
+    this.calculateBill();
+  }
+
+  onElectricitySharedRoomCountChange(): void {
+    this.electricitySharedRoomCountTouched = true;
+    this.calculateBill();
+  }
+
+  private prefillPreviousElectricityReading(): void {
+    if (!this.isUtilityBill || this.utilityType !== 'electricity') {
+      this.electricityPreviousReadingAutoFilled = false;
+      this.electricityPreviousReadingSourceRoom = '';
+      return;
+    }
+    const roomNumber = this.billTarget === 'room'
+      ? this.selectedRoomNumber
+      : this.selectedTenant?.roomNumber ?? null;
+    if (!roomNumber) {
+      this.electricityPreviousReadingAutoFilled = false;
+      this.electricityPreviousReadingSourceRoom = '';
+      return;
+    }
+
+    const latestElectricityBill = [...this.tenantBills]
+      .filter((bill) => {
+        const billRoom = bill.roomNumber ?? this.tenants.find((item) => item.id === bill.tenantId)?.roomNumber;
+        if (billRoom !== roomNumber) return false;
+        const details = bill.utilityDetails;
+        if (!details || details.utilityType === 'water') return false;
+        return Number.isFinite(details.electricityCurrentReading) && details.electricityCurrentReading > 0;
+      })
+      .sort((first, second) => {
+        const periodCompare = (second.utilityDetails?.readingPeriodEnd ?? '').localeCompare(
+          first.utilityDetails?.readingPeriodEnd ?? ''
+        );
+        if (periodCompare !== 0) return periodCompare;
+        return getBillPostedTimestamp(second.createdAt) - getBillPostedTimestamp(first.createdAt);
+      })[0];
+
+    if (latestElectricityBill?.utilityDetails) {
+      const lastReading = latestElectricityBill.utilityDetails.electricityCurrentReading;
+      this.electricityPreviousReading = lastReading;
+      if (this.parseOptionalNumber(this.electricityCurrentReading) < lastReading) {
+        this.electricityCurrentReading = lastReading;
+      }
+      this.electricityPreviousReadingAutoFilled = true;
+      this.electricityPreviousReadingSourceRoom = roomNumber;
+      this.calculateBill();
+      return;
+    }
+
+    this.electricityPreviousReadingAutoFilled = false;
+    this.electricityPreviousReadingSourceRoom = '';
+  }
+
+  get defaultSharedElectricityRoomCount(): number {
+    const occupiedRooms = new Set(
+      this.tenants
+        .filter((tenant) => tenant.status === 'active' && Boolean(tenant.roomNumber))
+        .map((tenant) => tenant.roomNumber)
+    );
+    return occupiedRooms.size > 0 ? occupiedRooms.size : 4;
+  }
+
+  readonly compareTenants = (first: Tenant | null, second: Tenant | null): boolean =>
+    first?.id === second?.id;
+
+  private parseOptionalNumber(value: number | string | null | undefined): number {
+    if (value === null || value === undefined || value === '') {
+      return 0;
+    }
+    return Number(value);
+  }
+
+  private resolveSharedRoomCount(): number {
+    if (this.electricitySharedRoomCount === null || this.electricitySharedRoomCount === undefined) {
+      return this.electricitySharedTotal > 0 ? 0 : 1;
+    }
+    return Number(this.electricitySharedRoomCount);
+  }
+
   calculateBill(): void {
-    const values = [
-      this.waterUnits,
-      this.waterRate,
-      this.electricityPreviousReading,
-      this.electricityCurrentReading,
-      this.electricityRate,
-      this.additionalUtilityCharges,
-      this.lateSurchargeAmount
-    ];
-    if (values.some((value) => !Number.isFinite(value) || value < 0)) {
-      this.utilityValidationError = 'Utility readings, rates, and charges must be zero or greater.';
+    const lateSurcharge = this.parseOptionalNumber(this.lateSurchargeAmount);
+    if (!Number.isFinite(lateSurcharge) || lateSurcharge < 0) {
+      this.utilityValidationError = 'Surcharge after due date must be zero or greater.';
       this.amount = 0;
       return;
     }
-    if (this.electricityCurrentReading < this.electricityPreviousReading) {
+
+    if (this.utilityType === 'water') {
+      if (this.waterTotalAmount === null || this.waterTotalAmount === undefined) {
+        this.utilityValidationError = '';
+        this.amount = 0;
+        return;
+      }
+      const waterAmount = Number(this.waterTotalAmount);
+      if (!Number.isFinite(waterAmount) || waterAmount < 0) {
+        this.utilityValidationError = 'Total amount due must be greater than zero.';
+        this.amount = 0;
+        return;
+      }
+      this.utilityValidationError = '';
+      this.amount = Math.round(waterAmount * 100) / 100;
+      return;
+    }
+
+    const previousReading = this.parseOptionalNumber(this.electricityPreviousReading);
+    const currentReading = this.parseOptionalNumber(this.electricityCurrentReading);
+    const rate = this.parseOptionalNumber(this.electricityRate);
+    const vatc = this.parseOptionalNumber(this.electricityVatcAmount);
+    const fc = this.parseOptionalNumber(this.electricityFcAmount);
+    const roomCount = this.resolveSharedRoomCount();
+    const values = [previousReading, currentReading, rate, vatc, fc];
+    if (values.some((value) => !Number.isFinite(value) || value < 0)) {
+      this.utilityValidationError = 'Electricity readings, E.R, VATC, and FC must be zero or greater.';
+      this.amount = 0;
+      return;
+    }
+    if (this.electricitySharedTotal > 0 && (!Number.isInteger(roomCount) || roomCount < 1)) {
+      this.utilityValidationError = 'Divided by rooms must be a whole number of at least 1.';
+      this.amount = 0;
+      return;
+    }
+    if (currentReading < previousReading) {
       this.utilityValidationError = 'The current electricity reading cannot be less than the previous reading.';
       this.amount = 0;
       return;
     }
     this.utilityValidationError = '';
     this.amount = Math.round((
-      this.waterUnits * this.waterRate +
-      this.electricityUnits * this.electricityRate +
-      this.additionalUtilityCharges
+      this.electricityEnergyCharge +
+      this.electricitySharedChargePerRoom
     ) * 100) / 100;
   }
 
   get electricityUnits(): number {
-    return Math.max(0, this.electricityCurrentReading - this.electricityPreviousReading);
+    const previous = this.parseOptionalNumber(this.electricityPreviousReading);
+    const current = this.parseOptionalNumber(this.electricityCurrentReading);
+    if (!Number.isFinite(previous) || !Number.isFinite(current)) {
+      return 0;
+    }
+    return Math.max(0, current - previous);
+  }
+
+  get electricityEnergyCharge(): number {
+    const rate = this.parseOptionalNumber(this.electricityRate);
+    if (!Number.isFinite(rate) || rate < 0) {
+      return 0;
+    }
+    return Math.round(this.electricityUnits * rate * 100) / 100;
+  }
+
+  get electricitySharedTotal(): number {
+    const vatc = this.parseOptionalNumber(this.electricityVatcAmount);
+    const fc = this.parseOptionalNumber(this.electricityFcAmount);
+    const safeVatc = Number.isFinite(vatc) && vatc > 0 ? vatc : 0;
+    const safeFc = Number.isFinite(fc) && fc > 0 ? fc : 0;
+    return Math.round((safeVatc + safeFc) * 100) / 100;
+  }
+
+  get electricitySharedChargePerRoom(): number {
+    if (this.electricitySharedTotal <= 0) {
+      return 0;
+    }
+    const roomCount = this.resolveSharedRoomCount();
+    if (!Number.isInteger(roomCount) || roomCount < 1) {
+      return 0;
+    }
+    return Math.round((this.electricitySharedTotal / roomCount) * 100) / 100;
   }
 
   private get utilityDetails(): UtilityBillDetails {
+    const surcharge = normalizeOverdueSurchargeAmount(this.parseOptionalNumber(this.lateSurchargeAmount));
+    if (this.utilityType === 'water') {
+      return {
+        utilityType: 'water',
+        readingPeriodStart: this.utilityPeriodStart,
+        readingPeriodEnd: this.utilityPeriodEnd,
+        waterAmount: this.amount,
+        waterUnits: 0,
+        waterRate: 0,
+        electricityPreviousReading: 0,
+        electricityCurrentReading: 0,
+        electricityRate: 0,
+        additionalCharges: 0,
+        additionalChargeDescription: '',
+        lateSurchargeAmount: surcharge,
+        roomTotalAmount: this.amount
+      };
+    }
+
+    const vatcAmount = Math.round(Math.max(0, this.parseOptionalNumber(this.electricityVatcAmount)) * 100) / 100;
+    const fcAmount = Math.round(Math.max(0, this.parseOptionalNumber(this.electricityFcAmount)) * 100) / 100;
+    const resolvedRoomCount = this.resolveSharedRoomCount();
+    const sharedRoomCount = Number.isInteger(resolvedRoomCount) && resolvedRoomCount >= 1 ? resolvedRoomCount : 1;
+    const sharedChargePerRoom = this.electricitySharedChargePerRoom;
+    const sharedChargeDescription = this.electricitySharedTotal > 0
+      ? `Shared charges (VATC + FC ÷ ${sharedRoomCount} room${sharedRoomCount === 1 ? '' : 's'})`
+      : '';
+
     return {
+      utilityType: 'electricity',
       readingPeriodStart: this.utilityPeriodStart,
       readingPeriodEnd: this.utilityPeriodEnd,
-      waterUnits: this.waterUnits,
-      waterRate: this.waterRate,
-      electricityPreviousReading: this.electricityPreviousReading,
-      electricityCurrentReading: this.electricityCurrentReading,
-      electricityRate: this.electricityRate,
-      additionalCharges: this.additionalUtilityCharges,
-      additionalChargeDescription: this.additionalUtilityChargeDescription.trim(),
-      lateSurchargeAmount: this.lateSurchargeAmount,
+      waterAmount: 0,
+      waterUnits: 0,
+      waterRate: 0,
+      electricityPreviousReading: this.parseOptionalNumber(this.electricityPreviousReading),
+      electricityCurrentReading: this.parseOptionalNumber(this.electricityCurrentReading),
+      electricityRate: this.parseOptionalNumber(this.electricityRate),
+      vatcAmount,
+      fcAmount,
+      sharedRoomCount,
+      sharedChargePerRoom,
+      additionalCharges: sharedChargePerRoom,
+      additionalChargeDescription: sharedChargeDescription,
+      lateSurchargeAmount: surcharge,
       roomTotalAmount: this.amount
     };
   }
 
   get utilityDescription(): string {
-    return `Utility charges · ${this.utilityPeriodStart} to ${this.utilityPeriodEnd}`;
+    const label = this.utilityType === 'water' ? 'Water bill' : 'Electricity bill';
+    return `${label} · ${this.utilityPeriodStart} to ${this.utilityPeriodEnd}`;
   }
 
   get isUtilityBill(): boolean {
@@ -583,6 +812,42 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     if (!this.canConfigureOverdueSurcharge) {
       this.overdueSurcharge = 0;
     }
+    if (this.isUtilityBill && this.utilityType === 'electricity') {
+      this.prefillPreviousElectricityReading();
+      this.calculateBill();
+    } else {
+      this.electricityCyclePreserved = false;
+    }
+  }
+
+  get generateBillStatusHint(): string {
+    if (this.billTarget === 'tenant' && !this.selectedTenant) {
+      return 'Select a tenant above to enable bill generation.';
+    }
+    if (this.billTarget === 'room' && !this.selectedRoomBillOption) {
+      return 'Select a shared room above to enable bill generation.';
+    }
+    if (this.isUtilityBill) {
+      if (this.utilityValidationError) {
+        return this.utilityValidationError;
+      }
+      if (!this.utilityPeriodStart || !this.utilityPeriodEnd || !this.utilityDueDate) {
+        return 'Select the reading period start, reading period end, and due date.';
+      }
+      if (this.utilityPeriodEnd < this.utilityPeriodStart) {
+        return 'Reading period end date cannot be earlier than the start date.';
+      }
+      if (this.amount <= 0) {
+        return this.utilityType === 'water'
+          ? 'Enter a water total amount due greater than ₱0.'
+          : 'Enter electric readings (current higher than previous) or shared charges so the total is greater than ₱0.';
+      }
+      return 'Ready to generate this utility bill. Surcharge after due date is optional.';
+    }
+    if (!this.chargeAmount || this.chargeAmount <= 0 || !this.chargeDueDate) {
+      return 'Enter a positive amount and due date to enable generation.';
+    }
+    return 'Ready to generate this bill.';
   }
 
   get canGenerateBill(): boolean {
@@ -590,8 +855,9 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       ? Boolean(this.selectedTenant)
       : Boolean(this.selectedRoomBillOption);
     if (!hasTarget) return false;
+    const parsedOverdueSurcharge = this.parseOptionalNumber(this.overdueSurcharge);
     const validOverdueSurcharge = !this.canConfigureOverdueSurcharge ||
-      (Number.isFinite(this.overdueSurcharge) && this.overdueSurcharge >= 0);
+      (Number.isFinite(parsedOverdueSurcharge) && parsedOverdueSurcharge >= 0);
     return this.isUtilityBill
       ? this.amount > 0 &&
         Boolean(this.utilityPeriodStart && this.utilityPeriodEnd && this.utilityDueDate) &&
@@ -599,6 +865,119 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
         !this.utilityValidationError
       : Boolean(this.chargeAmount && this.chargeAmount > 0 && this.chargeDueDate) &&
         validOverdueSurcharge;
+  }
+
+  hasPendingPaymentSubmissionForBill(billId: string): boolean {
+    return this.pendingPaymentSubmissions.some((submission) =>
+      Array.isArray(submission.billIds) && submission.billIds.includes(billId)
+    );
+  }
+
+  canEditBill(bill: BillRecord): boolean {
+    return bill.amountPaid <= 0 &&
+      bill.status !== 'Paid' &&
+      bill.balanceDue > 0 &&
+      !this.hasPendingPaymentSubmissionForBill(bill.id);
+  }
+
+  canEditBillOverdueSurcharge(bill: BillRecord | null): boolean {
+    return Boolean(bill && isOverdueSurchargeEligibleCategory(bill.category));
+  }
+
+  isSharedSplitUtilityBill(bill: BillRecord | null): boolean {
+    return Boolean(
+      bill?.utilityDetails &&
+      Number(bill.utilityDetails.roomTotalAmount ?? 0) > bill.amount + 0.01
+    );
+  }
+
+  openEditBillModal(bill: BillRecord): void {
+    if (!this.canEditBill(bill) || this.savingBillEdit) {
+      return;
+    }
+    this.editingBill = bill;
+    this.editBillAmount = bill.amount;
+    this.editBillDueDate = bill.dueDate;
+    this.editBillDescription = bill.description || bill.category;
+    this.editBillOverdueSurcharge = this.configuredOverdueSurcharge(bill);
+    this.editBillReason = '';
+    this.editBillError = '';
+  }
+
+  closeEditBillModal(): void {
+    if (this.savingBillEdit) {
+      return;
+    }
+    this.editingBill = null;
+    this.editBillAmount = null;
+    this.editBillDueDate = '';
+    this.editBillDescription = '';
+    this.editBillOverdueSurcharge = 0;
+    this.editBillReason = '';
+    this.editBillError = '';
+  }
+
+  get canSaveBillEdit(): boolean {
+    if (!this.editingBill || this.savingBillEdit) {
+      return false;
+    }
+    const amount = Number(this.editBillAmount);
+    const surcharge = this.parseOptionalNumber(this.editBillOverdueSurcharge);
+    const validSurcharge = !this.canEditBillOverdueSurcharge(this.editingBill) ||
+      (Number.isFinite(surcharge) && surcharge >= 0);
+    return Number.isFinite(amount) &&
+      amount > 0 &&
+      Boolean(this.editBillDueDate) &&
+      validSurcharge;
+  }
+
+  async saveBillEdit(): Promise<void> {
+    const bill = this.editingBill;
+    if (!bill || this.savingBillEdit) {
+      return;
+    }
+    const amount = Math.round(Number(this.editBillAmount) * 100) / 100;
+    const surcharge = this.canEditBillOverdueSurcharge(bill)
+      ? normalizeOverdueSurchargeAmount(this.parseOptionalNumber(this.editBillOverdueSurcharge))
+      : 0;
+    if (!Number.isFinite(amount) || amount <= 0 || !this.editBillDueDate) {
+      this.editBillError = 'Enter a positive amount and a valid due date.';
+      return;
+    }
+
+    this.editBillError = '';
+    this.savingBillEdit = true;
+    try {
+      const result = await this.authService.updateTenantBill({
+        billId: bill.id,
+        amount,
+        dueDate: this.editBillDueDate,
+        description: this.editBillDescription.trim() || bill.category,
+        overdueSurcharge: surcharge,
+        ...(this.editBillReason.trim() ? { editReason: this.editBillReason.trim() } : {})
+      });
+      this.tenantService.applyServerTenantUpdate(result.tenantId, { balance: result.balance });
+      this.triggerToast(`Updated ${bill.category} bill for ${bill.name} to ₱${result.amount.toLocaleString()}.`);
+      this.savingBillEdit = false;
+      this.closeEditBillModal();
+    } catch (error) {
+      console.error('Bill could not be updated:', error);
+      this.editBillError = (error as { message?: string }).message ?? 'The bill could not be updated.';
+    } finally {
+      this.savingBillEdit = false;
+    }
+  }
+
+  openPaymentProof(url: string | undefined, title: string, subtitle?: string): void {
+    const trimmedUrl = url?.trim();
+    if (!trimmedUrl) {
+      return;
+    }
+    this.activePaymentProof.set({ url: trimmedUrl, title, subtitle });
+  }
+
+  closePaymentProof(): void {
+    this.activePaymentProof.set(null);
   }
 
   openUtilityStatement(bill: BillRecord): void {
@@ -615,6 +994,8 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       description: bill.description,
       lastPaymentDate: bill.lastPaymentDate,
       createdAt: bill.createdAt,
+      overdueSurcharge: bill.overdueSurcharge,
+      overdueSurchargeApplied: bill.overdueSurchargeApplied,
       utilityDetails: bill.utilityDetails
     });
   }
@@ -623,6 +1004,8 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     this.billTarget = target;
     this.selectedTenant = null;
     this.selectedRoomNumber = null;
+    this.electricityPreviousReadingAutoFilled = false;
+    this.electricityPreviousReadingSourceRoom = '';
   }
 
   get selectedRoomOccupants(): number {
@@ -671,13 +1054,15 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       if (this.billTarget === 'room') {
         const room = this.selectedRoomBillOption;
         if (!room || !this.canGenerateBill) {
-          this.triggerToast('Select an active shared room and enter valid bill details.');
+          this.triggerToast('Select an active shared room and enter valid bill details.', true);
           return;
         }
         const totalAmount = this.isUtilityBill ? this.amount : (this.chargeAmount ?? 0);
-        const overdueSurcharge = this.canConfigureOverdueSurcharge
-          ? normalizeOverdueSurchargeAmount(this.overdueSurcharge)
-          : 0;
+        const overdueSurcharge = this.isUtilityBill
+          ? normalizeOverdueSurchargeAmount(this.lateSurchargeAmount)
+          : this.canConfigureOverdueSurcharge
+            ? normalizeOverdueSurchargeAmount(this.overdueSurcharge)
+            : 0;
         const result = await this.authService.createRoomBill({
           roomNumber: room.roomNumber,
           totalAmount,
@@ -685,15 +1070,24 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
           category: this.billCategory,
           description: this.isUtilityBill ? this.utilityDescription : this.chargeDescription.trim(),
           ...(this.isUtilityBill ? { utilityDetails: this.utilityDetails } : {}),
-          ...(!this.isUtilityBill && this.canConfigureOverdueSurcharge ? { overdueSurcharge } : {})
+          ...(overdueSurcharge > 0 || (!this.isUtilityBill && this.canConfigureOverdueSurcharge)
+            ? { overdueSurcharge }
+            : {})
         });
         result.tenantBalances.forEach(({ tenantId, balance }) =>
           this.tenantService.applyServerTenantUpdate(tenantId, { balance })
         );
+        const toastLabel = this.isUtilityBill
+          ? (this.utilityType === 'water' ? 'Water' : 'Electricity')
+          : this.billCategory;
         this.triggerToast(
-          `${this.billCategory} bill split across ${result.billCount} tenant(s) in Room ${room.roomNumber}.`
+          `${toastLabel} bill split across ${result.billCount} tenant(s) in Room ${room.roomNumber}.`
         );
-        this.resetGenerateForm();
+        if (this.isUtilityBill && this.utilityType === 'electricity') {
+          this.resetAfterElectricityBill();
+        } else {
+          this.resetGenerateForm();
+        }
         return;
       }
 
@@ -702,28 +1096,35 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       if (!this.canGenerateBill) {
         this.triggerToast(this.isUtilityBill
           ? 'Enter a positive utility amount.'
-          : 'Enter a positive amount and due date for this bill.');
+          : 'Enter a positive amount and due date for this bill.', true);
         return;
       }
 
       if (this.isUtilityBill) {
         const selectedShare = this.selectedTenantUtilityShare;
+        const utilityOverdueSurcharge = normalizeOverdueSurchargeAmount(this.lateSurchargeAmount);
         const result = await this.authService.createRoomBill({
           tenantId: tenant.id,
           totalAmount: this.amount,
           dueDate: this.utilityDueDate,
           category: 'Utilities',
           description: this.utilityDescription,
-          utilityDetails: this.utilityDetails
+          utilityDetails: this.utilityDetails,
+          ...(utilityOverdueSurcharge > 0 ? { overdueSurcharge: utilityOverdueSurcharge } : {})
         });
         result.tenantBalances.forEach(({ tenantId, balance }) =>
           this.tenantService.applyServerTenantUpdate(tenantId, { balance })
         );
+        const utilityLabel = this.utilityType === 'water' ? 'water' : 'electricity';
         this.triggerToast(
-          `Room ${result.roomNumber} utility bill created for ${result.billCount} tenant account(s). ` +
+          `Room ${result.roomNumber} ${utilityLabel} bill created for ${result.billCount} tenant account(s). ` +
           `Your selected tenant's share is ₱${selectedShare.toLocaleString()}.`
         );
-        this.resetGenerateForm();
+        if (this.utilityType === 'electricity') {
+          this.resetAfterElectricityBill();
+        } else {
+          this.resetGenerateForm();
+        }
         return;
       }
 
@@ -743,7 +1144,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       this.resetGenerateForm();
     } catch (error) {
       console.error('Tenant bill could not be created:', error);
-      this.triggerToast((error as { message?: string }).message ?? 'The bill could not be created.');
+      this.triggerToast((error as { message?: string }).message ?? 'The bill could not be created.', true);
     }
   }
 
@@ -766,7 +1167,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
       this.resetPaymentForm();
     } catch (error) {
       console.error('Tenant payment could not be recorded:', error);
-      this.triggerToast((error as { message?: string }).message ?? 'The payment could not be recorded.');
+      this.triggerToast((error as { message?: string }).message ?? 'The payment could not be recorded.', true);
     }
   }
 
@@ -777,7 +1178,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     if (this.paymentReviewingId) return;
     const rejectionReason = this.paymentRejectionReasons[submission.id]?.trim() ?? '';
     if (decision === 'reject' && !rejectionReason) {
-      this.triggerToast('Enter a reason before rejecting this payment.');
+      this.triggerToast('Enter a reason before rejecting this payment.', true);
       return;
     }
     this.paymentReviewingId = submission.id;
@@ -799,7 +1200,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     } catch (error) {
       console.error(`Payment submission could not be ${decision === 'approve' ? 'approved' : 'rejected'}:`, error);
       this.triggerToast((error as { message?: string }).message
-        ?? 'The payment submission could not be reviewed.');
+        ?? 'The payment submission could not be reviewed.', true);
     } finally {
       this.paymentReviewingId = null;
     }
@@ -826,10 +1227,48 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     return null;
   }
 
-  triggerToast(message: string): void {
+  triggerToast(message: string, isError = false): void {
     this.toastMessage = message;
+    this.toastIsError = isError;
     this.showToast = true;
-    setTimeout(() => this.showToast = false, 3000);
+    if (this.toastTimerId) {
+      clearTimeout(this.toastTimerId);
+    }
+    this.toastTimerId = setTimeout(() => {
+      this.showToast = false;
+      this.toastTimerId = null;
+    }, 4000);
+  }
+
+  resetAfterElectricityBill(): void {
+    this.selectedTenant = null;
+    this.selectedRoomNumber = null;
+    this.electricityPreviousReading = 0;
+    this.electricityCurrentReading = 0;
+    this.electricityPreviousReadingAutoFilled = false;
+    this.electricityPreviousReadingSourceRoom = '';
+    this.utilityValidationError = '';
+    this.electricityCyclePreserved = true;
+    this.calculateBill();
+  }
+
+  resetElectricityCycle(): void {
+    this.utilityPeriodStart = this.getDefaultUtilityPeriodStart();
+    this.utilityPeriodEnd = this.getTodayDate();
+    this.utilityDueDate = this.getDefaultDueDate();
+    this.electricityPreviousReading = 0;
+    this.electricityCurrentReading = 0;
+    this.electricityRate = 11;
+    this.electricityVatcAmount = 0;
+    this.electricityFcAmount = 0;
+    this.electricitySharedRoomCountTouched = false;
+    this.electricitySharedRoomCount = this.defaultSharedElectricityRoomCount;
+    this.electricityPreviousReadingAutoFilled = false;
+    this.electricityPreviousReadingSourceRoom = '';
+    this.electricityCyclePreserved = false;
+    this.lateSurchargeAmount = 0;
+    this.utilityValidationError = '';
+    this.calculateBill();
   }
 
   resetGenerateForm(): void {
@@ -841,16 +1280,21 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     this.chargeAmount = null;
     this.chargeDueDate = this.getDefaultDueDate();
     this.overdueSurcharge = 0;
+    this.utilityType = 'water';
     this.utilityPeriodStart = this.getDefaultUtilityPeriodStart();
     this.utilityPeriodEnd = this.getTodayDate();
     this.utilityDueDate = this.getDefaultDueDate();
-    this.waterUnits = 0;
-    this.waterRate = 10;
+    this.waterTotalAmount = null;
     this.electricityPreviousReading = 0;
     this.electricityCurrentReading = 0;
-    this.electricityRate = 8;
-    this.additionalUtilityCharges = 0;
-    this.additionalUtilityChargeDescription = '';
+    this.electricityRate = 11;
+    this.electricityVatcAmount = 0;
+    this.electricityFcAmount = 0;
+    this.electricitySharedRoomCountTouched = false;
+    this.electricitySharedRoomCount = this.defaultSharedElectricityRoomCount;
+    this.electricityPreviousReadingAutoFilled = false;
+    this.electricityPreviousReadingSourceRoom = '';
+    this.electricityCyclePreserved = false;
     this.lateSurchargeAmount = 0;
     this.utilityValidationError = '';
     this.amount = 0;

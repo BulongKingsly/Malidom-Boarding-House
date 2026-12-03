@@ -1,10 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { Firestore } from '@angular/fire/firestore';
+import { Firestore, doc, runTransaction } from '@angular/fire/firestore';
 import { Observable, map } from 'rxjs';
 import { NotificationService } from './notification.service';
 import { RequestActivity } from './request-activity';
 import { SyncedCollection } from './synced-collection';
-import { Tenant, TenantService } from './tenant-management/tenant.service';
+import { RoomType, Tenant, TenantService } from './tenant-management/tenant.service';
+
+class TransferTransactionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TransferTransactionError';
+  }
+}
 
 export type TransferStatus = 'Pending' | 'Approved' | 'Rejected';
 
@@ -41,10 +48,11 @@ export interface TransferResult {
 
 @Injectable({ providedIn: 'root' })
 export class TransferService {
+  private readonly firestore = inject(Firestore, { optional: true });
   private readonly tenantService = inject(TenantService);
   private readonly notifications = inject(NotificationService);
   private readonly store = new SyncedCollection<TransferRequest>(
-    inject(Firestore, { optional: true }),
+    this.firestore,
     'transferRequests',
     'mbhms_transfer_requests',
     'tenantEmail',
@@ -153,7 +161,7 @@ export class TransferService {
     return { success: true, message: `Transfer request for Room ${requestedRoom} sent. You'll be notified once it is reviewed.` };
   }
 
-  approve(id: string, adminName: string, remarks?: string): TransferResult {
+  async approve(id: string, adminName: string, remarks?: string): Promise<TransferResult> {
     const request = this.store.snapshot.find((item) => item.id === id);
     if (!request) {
       return { success: false, message: 'Request not found.' };
@@ -175,35 +183,66 @@ export class TransferService {
       ? this.tenantService.getTenantsSnapshot().find((tenant) => tenant.id === request.tenantRecordId)
       : this.findTenantRecord(request.tenantEmail);
 
-    let executed = false;
-    if (record) {
-      this.tenantService.updateTenant(record.id, { roomNumber: request.requestedRoom });
-      executed = true;
-    }
-
     const decidedAt = new Date().toISOString();
-    const updatedRequest: TransferRequest = {
-      ...request,
-      status: 'Approved',
-      decidedAt,
-      decidedBy: adminName,
-      remarks: remarks?.trim() || undefined,
-      executed,
-      statusHistory: [
-        ...(request.statusHistory ?? []),
-        {
-          status: 'Approved',
-          updatedAt: decidedAt,
-          actor: 'Admin',
-          message: remarks?.trim() || (executed ? 'Room transfer approved and completed' : 'Room transfer approved')
+    const trimmedRemarks = remarks?.trim() || undefined;
+    let executed = false;
+
+    if (this.firestore) {
+      try {
+        const txResult = await this.approveInTransaction(
+          this.firestore,
+          request,
+          record,
+          adminName,
+          decidedAt,
+          trimmedRemarks
+        );
+        executed = txResult.executed;
+        if (record && executed) {
+          this.tenantService.applyServerTenantUpdate(record.id, {
+            roomNumber: request.requestedRoom,
+            roomType: txResult.targetRoomType,
+            maxOccupancyCapacity: txResult.targetMaxCapacity
+          });
         }
-      ]
-    };
-    this.store.upsert(updatedRequest);
+      } catch (error) {
+        if (error instanceof TransferTransactionError) {
+          return { success: false, message: error.message };
+        }
+        console.error('Room transfer approval transaction failed:', error);
+        return {
+          success: false,
+          message: 'Room transfer could not be completed due to a database error. Please try again.'
+        };
+      }
+    } else {
+      if (record) {
+        this.tenantService.updateTenant(record.id, { roomNumber: request.requestedRoom });
+        executed = true;
+      }
+      const updatedRequest: TransferRequest = {
+        ...request,
+        status: 'Approved',
+        decidedAt,
+        decidedBy: adminName,
+        remarks: trimmedRemarks,
+        executed,
+        statusHistory: [
+          ...(request.statusHistory ?? []),
+          {
+            status: 'Approved',
+            updatedAt: decidedAt,
+            actor: 'Admin',
+            message: trimmedRemarks || (executed ? 'Room transfer approved and completed' : 'Room transfer approved')
+          }
+        ]
+      };
+      this.store.upsert(updatedRequest);
+    }
 
     this.notifications.notifyTenant(request.tenantEmail, {
       title: 'Room transfer approved',
-      message: `Your request to move to Room ${request.requestedRoom} was approved.${remarks?.trim() ? ` Note: ${remarks.trim()}` : ''}`,
+      message: `Your request to move to Room ${request.requestedRoom} was approved.${trimmedRemarks ? ` Note: ${trimmedRemarks}` : ''}`,
       type: 'requests',
       link: '/tenant/requests'
     });
@@ -214,6 +253,158 @@ export class TransferService {
         ? `Approved. ${request.tenantName} is now assigned to Room ${request.requestedRoom}.`
         : `Approved, but no tenant record matches ${request.tenantEmail}, so the room assignment was not changed. Update it manually under Tenants.`
     };
+  }
+
+  private async approveInTransaction(
+    firestore: Firestore,
+    request: TransferRequest,
+    record: Tenant | undefined,
+    adminName: string,
+    decidedAt: string,
+    trimmedRemarks: string | undefined
+  ): Promise<{ executed: boolean; targetRoomType: RoomType; targetMaxCapacity: number }> {
+    const requestedRoomId = request.requestedRoom.trim();
+    const currentRoomId = request.currentRoom.trim();
+    const requestedRoomNum = Number.parseInt(requestedRoomId, 10);
+    const currentRoomNum = Number.parseInt(currentRoomId, 10);
+
+    const transferRef = doc(firestore, 'transferRequests', request.id);
+    const targetRoomRef = doc(firestore, 'rooms', requestedRoomId);
+    const sourceRoomRef = currentRoomId && currentRoomId !== requestedRoomId
+      ? doc(firestore, 'rooms', currentRoomId)
+      : null;
+    const tenantRef = record ? doc(firestore, 'tenants', record.id) : null;
+
+    const liveTargetOccupants = this.tenantService
+      .getTenantsSnapshot()
+      .filter((tenant) =>
+        tenant.id !== record?.id &&
+        Number.parseInt(tenant.roomNumber, 10) === requestedRoomNum &&
+        tenant.status !== 'inactive'
+      )
+      .reduce((total, tenant) => total + Math.max(tenant.numberOfOccupants ?? 1, 1), 0);
+
+    const liveSourceRemaining = this.tenantService
+      .getTenantsSnapshot()
+      .filter((tenant) =>
+        tenant.id !== record?.id &&
+        Number.parseInt(tenant.roomNumber, 10) === currentRoomNum &&
+        tenant.status !== 'inactive'
+      )
+      .reduce((total, tenant) => total + Math.max(tenant.numberOfOccupants ?? 1, 1), 0);
+
+    return runTransaction(firestore, async (transaction) => {
+      const [transferSnap, targetRoomSnap, sourceRoomSnap, tenantSnap] = await Promise.all([
+        transaction.get(transferRef),
+        transaction.get(targetRoomRef),
+        sourceRoomRef ? transaction.get(sourceRoomRef) : Promise.resolve(null),
+        tenantRef ? transaction.get(tenantRef) : Promise.resolve(null)
+      ]);
+
+      if (!transferSnap.exists()) {
+        throw new TransferTransactionError('Request not found.');
+      }
+      const latestStatus = transferSnap.data()['status'];
+      if (latestStatus !== 'Pending') {
+        throw new TransferTransactionError(
+          `This request was already ${String(latestStatus).toLowerCase()}.`
+        );
+      }
+      if (!targetRoomSnap.exists()) {
+        throw new TransferTransactionError(`Can't approve: Room ${requestedRoomId} does not exist.`);
+      }
+
+      const targetData = targetRoomSnap.data();
+      if (targetData['status'] === 'maintenance') {
+        throw new TransferTransactionError(
+          `Can't approve: Room ${requestedRoomId} is under maintenance. You can reject the request instead.`
+        );
+      }
+
+      const rawRoomType = targetData['roomType'];
+      const targetRoomType: RoomType =
+        rawRoomType === 'Single' || rawRoomType === 'Shared' || rawRoomType === 'Suite'
+          ? rawRoomType
+          : rawRoomType === 'Double'
+            ? 'Shared'
+            : (requestedRoomNum >= 201 ? 'Shared' : 'Single');
+      const defaultCapacity = targetRoomType === 'Single' ? 1 : 4;
+      const targetMaxCapacity = Math.max(
+        1,
+        Number(targetData['maxOccupancyCapacity'] ?? defaultCapacity)
+      );
+      const occupants = Math.max(
+        1,
+        Number(tenantSnap?.exists() ? tenantSnap.data()['numberOfOccupants'] : request.occupants) || 1
+      );
+      const currentTargetOccupants = Math.max(
+        Number(targetData['currentOccupants'] ?? 0),
+        liveTargetOccupants
+      );
+
+      if (currentTargetOccupants + occupants > targetMaxCapacity) {
+        throw new TransferTransactionError(
+          `Can't approve: Room ${requestedRoomId} doesn't have enough free space for ${occupants} occupant${occupants === 1 ? '' : 's'}. You can reject the request instead.`
+        );
+      }
+
+      const executed = Boolean(tenantSnap?.exists() && tenantRef);
+      if (executed && tenantRef && tenantSnap?.exists()) {
+        transaction.update(tenantRef, {
+          roomNumber: requestedRoomId,
+          roomType: targetRoomType,
+          maxOccupancyCapacity: targetMaxCapacity
+        });
+
+        transaction.update(targetRoomRef, {
+          currentOccupants: currentTargetOccupants + occupants,
+          status: 'occupied'
+        });
+
+        if (sourceRoomRef && sourceRoomSnap?.exists()) {
+          const sourceData = sourceRoomSnap.data();
+          const storedSourceRemaining = Math.max(
+            0,
+            Number(sourceData['currentOccupants'] ?? occupants) - occupants
+          );
+          const nextSourceOccupants = Math.max(storedSourceRemaining, liveSourceRemaining);
+          const sourceUpdates: Record<string, unknown> = {
+            currentOccupants: nextSourceOccupants
+          };
+          if (sourceData['status'] !== 'maintenance') {
+            sourceUpdates['status'] = nextSourceOccupants > 0 ? 'occupied' : 'vacant';
+          }
+          transaction.update(sourceRoomRef, sourceUpdates);
+        }
+      }
+
+      const existingHistory = Array.isArray(transferSnap.data()['statusHistory'])
+        ? (transferSnap.data()['statusHistory'] as RequestActivity[])
+        : (request.statusHistory ?? []);
+      const nextHistory: RequestActivity[] = [
+        ...existingHistory,
+        {
+          status: 'Approved',
+          updatedAt: decidedAt,
+          actor: 'Admin',
+          message: trimmedRemarks || (executed ? 'Room transfer approved and completed' : 'Room transfer approved')
+        }
+      ];
+
+      const transferUpdates: Record<string, unknown> = {
+        status: 'Approved',
+        decidedAt,
+        decidedBy: adminName,
+        executed,
+        statusHistory: nextHistory
+      };
+      if (trimmedRemarks) {
+        transferUpdates['remarks'] = trimmedRemarks;
+      }
+      transaction.update(transferRef, transferUpdates);
+
+      return { executed, targetRoomType, targetMaxCapacity };
+    });
   }
 
   reject(id: string, adminName: string, remarks?: string): TransferResult {

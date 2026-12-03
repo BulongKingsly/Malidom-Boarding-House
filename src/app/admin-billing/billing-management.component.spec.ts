@@ -14,11 +14,20 @@ describe('BillingManagementComponent', () => {
   beforeEach(async () => {
     authService = jasmine.createSpyObj<AuthService>('AuthService', [
       'createTenantBill',
+      'updateTenantBill',
       'createRoomBill',
       'recordTenantPayment',
       'verifyTenantPaymentSubmission'
     ]);
     authService.createTenantBill.and.resolveTo({ billId: 'bill-1', balance: -100 });
+    authService.updateTenantBill.and.resolveTo({
+      billId: 'bill-1',
+      tenantId: 'tenant-1',
+      balance: -850,
+      amount: 850,
+      balanceDue: 850,
+      status: 'Unpaid'
+    });
     authService.createRoomBill.and.resolveTo({
       roomNumber: '102',
       totalAmount: 300,
@@ -341,56 +350,312 @@ describe('BillingManagementComponent', () => {
     expect(component.filteredBills[0].status).toBe('Overdue');
   });
 
-  it('calculates only water and electricity charges without adding base rent', () => {
-    component.waterUnits = 1;
-    component.electricityCurrentReading = 22;
+  it('calculates water bills directly from total amount due and electricity bills from meter readings', () => {
+    component.onUtilityTypeChange('water');
+    component.waterTotalAmount = 350;
     component.calculateBill();
+    expect(component.amount).toBe(350);
 
-    expect(component.amount).toBe(186);
+    component.onUtilityTypeChange('electricity');
+    component.electricityPreviousReading = 0;
+    component.electricityCurrentReading = 22;
+    component.electricityRate = 8;
+    component.lateSurchargeAmount = null;
+    component.calculateBill();
+    expect(component.utilityValidationError).toBe('');
+    expect(component.amount).toBe(176);
   });
 
-  it('creates utility bills with printable reading, charge, and period details', async () => {
+  it('creates separate water bills using only reading period, total amount due, surcharge, and due date', async () => {
     const tenant = tenantService.getTenantsSnapshot()[1];
     component.selectedTenant = tenant;
-    component.utilityPeriodStart = '2026-09-28';
-    component.utilityPeriodEnd = '2026-10-24';
-    component.utilityDueDate = '2026-11-18';
-    component.waterUnits = 1;
-    component.waterRate = 10;
-    component.electricityPreviousReading = 3543;
-    component.electricityCurrentReading = 3743;
-    component.electricityRate = 11;
-    component.additionalUtilityCharges = 5;
-    component.additionalUtilityChargeDescription = 'Fees and taxes';
-    component.lateSurchargeAmount = 75;
+    component.onUtilityTypeChange('water');
+    component.utilityPeriodStart = '2026-11-01';
+    component.utilityPeriodEnd = '2026-11-30';
+    component.utilityDueDate = '2026-12-10';
+    component.waterTotalAmount = 420;
+    component.lateSurchargeAmount = 50;
     component.calculateBill();
     authService.createRoomBill.and.resolveTo({
       roomNumber: '102',
-      totalAmount: 2215,
+      totalAmount: 420,
       billCount: 1,
-      billIds: ['utility-bill'],
-      tenantBalances: [{ tenantId: tenant.id, balance: -2215 }]
+      billIds: ['water-bill'],
+      tenantBalances: [{ tenantId: tenant.id, balance: -420 }]
     });
 
     await component.generateBill();
 
     expect(authService.createRoomBill).toHaveBeenCalledWith(jasmine.objectContaining({
       tenantId: tenant.id,
-      totalAmount: 2215,
+      totalAmount: 420,
+      dueDate: '2026-12-10',
+      category: 'Utilities',
+      description: 'Water bill · 2026-11-01 to 2026-11-30',
+      overdueSurcharge: 50,
+      utilityDetails: jasmine.objectContaining({
+        utilityType: 'water',
+        readingPeriodStart: '2026-11-01',
+        readingPeriodEnd: '2026-11-30',
+        waterAmount: 420,
+        waterUnits: 0,
+        waterRate: 0,
+        lateSurchargeAmount: 50,
+        roomTotalAmount: 420
+      })
+    }));
+  });
+
+  it('creates separate electricity bills using E.R, VATC, FC, and room split, then preserves shared cycle settings', async () => {
+    const tenant = tenantService.getTenantsSnapshot()[1];
+    component.selectedTenant = tenant;
+    component.onUtilityTypeChange('electricity');
+    component.utilityPeriodStart = '2026-09-28';
+    component.utilityPeriodEnd = '2026-10-24';
+    component.utilityDueDate = '2026-11-18';
+    component.electricityPreviousReading = 3543;
+    component.electricityCurrentReading = 3743;
+    component.electricityRate = 11;
+    component.electricityVatcAmount = 687.92;
+    component.electricityFcAmount = 5;
+    component.electricitySharedRoomCount = 4;
+    component.onElectricitySharedRoomCountChange();
+    component.lateSurchargeAmount = 75;
+    component.calculateBill();
+
+    expect(component.electricityEnergyCharge).toBe(2200);
+    expect(component.electricitySharedChargePerRoom).toBe(173.23);
+    expect(component.amount).toBe(2373.23);
+
+    authService.createRoomBill.and.resolveTo({
+      roomNumber: '102',
+      totalAmount: 2373.23,
+      billCount: 1,
+      billIds: ['electricity-bill'],
+      tenantBalances: [{ tenantId: tenant.id, balance: -2373.23 }]
+    });
+
+    await component.generateBill();
+
+    expect(authService.createRoomBill).toHaveBeenCalledWith(jasmine.objectContaining({
+      tenantId: tenant.id,
+      totalAmount: 2373.23,
       dueDate: '2026-11-18',
       category: 'Utilities',
+      description: 'Electricity bill · 2026-09-28 to 2026-10-24',
+      overdueSurcharge: 75,
       utilityDetails: jasmine.objectContaining({
+        utilityType: 'electricity',
         readingPeriodStart: '2026-09-28',
         readingPeriodEnd: '2026-10-24',
-        waterUnits: 1,
         electricityPreviousReading: 3543,
         electricityCurrentReading: 3743,
         electricityRate: 11,
-        additionalCharges: 5,
+        vatcAmount: 687.92,
+        fcAmount: 5,
+        sharedRoomCount: 4,
+        sharedChargePerRoom: 173.23,
+        additionalCharges: 173.23,
         lateSurchargeAmount: 75,
-        roomTotalAmount: 2215
+        roomTotalAmount: 2373.23
       })
     }));
+
+    expect(component.selectedTenant).toBeNull();
+    expect(component.electricityPreviousReading).toBe(0);
+    expect(component.electricityCurrentReading).toBe(0);
+    expect(component.electricityCyclePreserved).toBeTrue();
+    expect(component.utilityType).toBe('electricity');
+    expect(component.electricityRate).toBe(11);
+    expect(component.electricityVatcAmount).toBe(687.92);
+    expect(component.electricityFcAmount).toBe(5);
+    expect(component.electricitySharedRoomCount).toBe(4);
+    expect(component.utilityPeriodStart).toBe('2026-09-28');
+    expect(component.utilityPeriodEnd).toBe('2026-10-24');
+  });
+
+  it('auto-fills previous electricity reading from the room last electricity bill and renders VATC + FC on the statement', () => {
+    const tenant = tenantService.getTenantsSnapshot()[1];
+    component.tenantBills = [{
+      id: 'prev-elec-bill',
+      tenantId: tenant.id,
+      roomNumber: tenant.roomNumber,
+      category: 'Utilities',
+      amount: 2373.23,
+      amountPaid: 0,
+      balanceDue: 2373.23,
+      dueDate: '2026-11-18',
+      status: 'Unpaid',
+      utilityDetails: {
+        utilityType: 'electricity',
+        readingPeriodStart: '2026-09-28',
+        readingPeriodEnd: '2026-10-24',
+        waterUnits: 0,
+        waterRate: 0,
+        electricityPreviousReading: 3543,
+        electricityCurrentReading: 3743,
+        electricityRate: 11,
+        vatcAmount: 687.92,
+        fcAmount: 5,
+        sharedRoomCount: 4,
+        sharedChargePerRoom: 173.23,
+        additionalCharges: 173.23,
+        additionalChargeDescription: 'Shared charges (VATC + FC ÷ 4 rooms)',
+        lateSurchargeAmount: 0,
+        roomTotalAmount: 2373.23
+      }
+    }];
+
+    component.onUtilityTypeChange('electricity');
+    component.selectedTenant = tenant;
+    component.onGenerateTenantChange();
+
+    expect(component.electricityPreviousReading).toBe(3743);
+    expect(component.electricityPreviousReadingAutoFilled).toBeTrue();
+
+    component.openUtilityStatement(component.filteredBills[0]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Electricity Bill Statement');
+    expect(fixture.nativeElement.textContent).toContain('Shared charges (VATC + FC)');
+    expect(fixture.nativeElement.textContent).toContain('₱687.92');
+    expect(fixture.nativeElement.textContent).toContain('₱5.00');
+    expect(fixture.nativeElement.textContent).toContain('÷ 4 room(s)');
+    expect(fixture.nativeElement.textContent).toContain('₱173.23');
+  });
+
+  it('allows generating water and electricity bills with surcharge and VATC/FC left blank or zero', () => {
+    const tenant = tenantService.getTenantsSnapshot()[1];
+    component.onUtilityTypeChange('water');
+    component.waterTotalAmount = 450;
+    component.lateSurchargeAmount = null;
+    component.calculateBill();
+
+    expect(component.canGenerateBill).toBeFalse();
+    expect(component.generateBillStatusHint).toContain('Select a tenant');
+
+    component.selectedTenant = tenant;
+    expect(component.canGenerateBill).toBeTrue();
+    expect(component.amount).toBe(450);
+
+    component.lateSurchargeAmount = 0;
+    component.calculateBill();
+    expect(component.canGenerateBill).toBeTrue();
+
+    component.onUtilityTypeChange('electricity');
+    component.electricityPreviousReading = 3543;
+    component.electricityCurrentReading = 3743;
+    component.electricityRate = 11;
+    component.electricityVatcAmount = null;
+    component.electricityFcAmount = null;
+    component.electricitySharedRoomCount = null;
+    component.lateSurchargeAmount = null;
+    component.calculateBill();
+
+    expect(component.utilityValidationError).toBe('');
+    expect(component.amount).toBe(2200);
+    expect(component.canGenerateBill).toBeTrue();
+  });
+
+  it('allows editing unpaid bills with no pending payment submission and blocks paid or partial bills', async () => {
+    const tenant = tenantService.getTenantsSnapshot()[0];
+    component.tenantBills = [
+      {
+        id: 'unpaid-edit-bill',
+        tenantId: tenant.id,
+        category: 'Utilities',
+        description: 'Water bill · Nov',
+        amount: 1000,
+        amountPaid: 0,
+        balanceDue: 1000,
+        dueDate: '2026-12-20',
+        status: 'Unpaid',
+        overdueSurcharge: 25
+      },
+      {
+        id: 'partial-locked-bill',
+        tenantId: tenant.id,
+        category: 'Internet Fees',
+        amount: 500,
+        amountPaid: 100,
+        balanceDue: 400,
+        dueDate: '2026-12-20',
+        status: 'Partially Paid'
+      },
+      {
+        id: 'paid-locked-bill',
+        tenantId: tenant.id,
+        category: 'Rent',
+        amount: 1200,
+        amountPaid: 1200,
+        balanceDue: 0,
+        dueDate: '2026-12-20',
+        status: 'Paid'
+      }
+    ];
+    fixture.detectChanges();
+
+    const unpaidRecord = component.filteredBills.find((b) => b.id === 'unpaid-edit-bill')!;
+    const partialRecord = component.filteredBills.find((b) => b.id === 'partial-locked-bill')!;
+    const paidRecord = component.filteredBills.find((b) => b.id === 'paid-locked-bill')!;
+
+    expect(component.canEditBill(unpaidRecord)).toBeTrue();
+    expect(component.canEditBill(partialRecord)).toBeFalse();
+    expect(component.canEditBill(paidRecord)).toBeFalse();
+
+    // Pending payment submission locks the bill from editing
+    component.pendingPaymentSubmissions = [{
+      id: 'sub-1',
+      tenantId: tenant.id,
+      tenantEmail: tenant.email,
+      tenantName: tenant.name,
+      roomNumber: tenant.roomNumber,
+      amount: 1000,
+      method: 'GCash',
+      paymentDate: '2026-12-03',
+      transactionReference: 'REF-1',
+      proofImagePath: 'p.png',
+      proofImageUrl: 'https://example.test/p.png',
+      target: 'bills',
+      billIds: ['unpaid-edit-bill'],
+      billCategories: ['Utilities'],
+      status: 'PENDING_VERIFICATION',
+      submittedAt: '2026-12-03T00:00:00Z'
+    }];
+    expect(component.canEditBill(unpaidRecord)).toBeFalse();
+
+    // Once no pending submission exists, admin can edit and save
+    component.pendingPaymentSubmissions = [];
+    component.openEditBillModal(unpaidRecord);
+    expect(component.editingBill?.id).toBe('unpaid-edit-bill');
+
+    component.editBillAmount = 850;
+    component.editBillDueDate = '2026-12-25';
+    component.editBillDescription = 'Water bill · corrected';
+    component.editBillOverdueSurcharge = 40;
+    component.editBillReason = 'Typo fix';
+
+    authService.updateTenantBill.and.resolveTo({
+      billId: 'unpaid-edit-bill',
+      tenantId: tenant.id,
+      balance: -850,
+      amount: 850,
+      balanceDue: 850,
+      status: 'Unpaid'
+    });
+
+    await component.saveBillEdit();
+
+    expect(authService.updateTenantBill).toHaveBeenCalledWith({
+      billId: 'unpaid-edit-bill',
+      amount: 850,
+      dueDate: '2026-12-25',
+      description: 'Water bill · corrected',
+      overdueSurcharge: 40,
+      editReason: 'Typo fix'
+    });
+    expect(component.editingBill).toBeNull();
+    expect(tenantService.getTenantById(tenant.id)?.balance).toBe(-850);
   });
 
   it('opens the utility statement from an admin bill row', () => {
@@ -512,6 +777,20 @@ describe('BillingManagementComponent', () => {
     expect(pageText).toContain('TX-123');
     expect(pageText).toContain('Open payment screenshot');
     expect(pageText).not.toContain('submission-1');
+
+    const proofBtn = fixture.nativeElement.querySelector(
+      '#billing-pending-verification button.billing-proof-link'
+    ) as HTMLButtonElement | null;
+    expect(proofBtn).toBeTruthy();
+    proofBtn?.click();
+    fixture.detectChanges();
+
+    const proofImg = fixture.nativeElement.querySelector('.thread-lightbox-stage img') as HTMLImageElement | null;
+    expect(proofImg).toBeTruthy();
+    expect(proofImg?.getAttribute('src')).toBe('https://example.test/proof.png');
+    component.closePaymentProof();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.thread-lightbox')).toBeNull();
     expect(tenantService.getTenantById(tenant.id)?.balance).toBe(-125);
 
     await component.reviewPaymentSubmission(component.pendingPaymentSubmissions[0], 'approve');
@@ -892,16 +1171,18 @@ describe('BillingManagementComponent', () => {
     }));
   });
 
-  it('does not pass an overdue surcharge when generating a utilities bill', async () => {
+  it('passes lateSurchargeAmount as overdueSurcharge when generating a utilities bill', async () => {
     const tenant = tenantService.getTenantsSnapshot()[1];
     component.billTarget = 'tenant';
     component.selectedTenant = tenant;
     component.billCategory = 'Utilities';
-    component.amount = 300;
-    component.chargeDueDate = '2099-12-31';
+    component.onUtilityTypeChange('water');
+    component.waterTotalAmount = 300;
+    component.utilityDueDate = '2099-12-31';
     component.utilityPeriodStart = '2026-11-01';
     component.utilityPeriodEnd = '2026-11-30';
-    component.overdueSurcharge = 100;
+    component.lateSurchargeAmount = 60;
+    component.calculateBill();
     authService.createRoomBill.and.resolveTo({
       roomNumber: tenant.roomNumber || '102',
       totalAmount: 300,
@@ -914,7 +1195,7 @@ describe('BillingManagementComponent', () => {
 
     expect(authService.createRoomBill).toHaveBeenCalled();
     const payload = authService.createRoomBill.calls.mostRecent().args[0] as Record<string, unknown>;
-    expect(payload['overdueSurcharge']).toBeUndefined();
+    expect(payload['overdueSurcharge']).toBe(60);
   });
 
   it('does not pass an overdue surcharge when generating a penalties bill', async () => {

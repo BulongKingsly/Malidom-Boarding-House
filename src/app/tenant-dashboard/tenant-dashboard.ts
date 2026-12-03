@@ -285,6 +285,12 @@ export class TenantDashboard implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.sessionTimeout.startSession();
+    this.sessionTimeout.expired$
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.logout());
+    this.destroyRef.onDestroy(() => this.sessionTimeout.endSession());
+
     const user = this.auth.getCurrentUser();
     if (user) {
       this.tenant.name = user.fullname || user.email || 'Tenant';
@@ -469,6 +475,7 @@ export class TenantDashboard implements OnInit {
 
   logout(): void {
     this.dropdownOpen = false;
+    this.sessionTimeout.endSession();
     void this.auth.logout();
     this.router.navigate(['/login']);
   }

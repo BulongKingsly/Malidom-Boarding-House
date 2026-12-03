@@ -34,6 +34,8 @@ import {
 } from './community-notifications.js';
 import type { CommunityNotificationReactionCounts } from './community-notifications.js';
 import { splitAmountByOccupants } from './room-billing.js';
+import { buildApprovalSms, buildManualRejectionSms, selectCompetingApplicationsToReject } from './application-approval.js';
+import { computeBillEdit } from './bill-edit.js';
 import {
   balanceAfterExternalBillPayment,
   calculateBillPaymentAllocation
@@ -1305,10 +1307,6 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
     createdAt: now,
     updatedAt: now
   };
-  const room = initialRoomSnapshot.data();
-  const roomType = room?.roomType === 'Double'
-    ? 'Shared'
-    : room?.roomType ?? (Number(roomNumber) >= 201 ? 'Shared' : 'Single');
   const defaultRent: Record<string, number> = {
     Single: 1200,
     Shared: 2100,
@@ -1339,9 +1337,9 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
       const currentRoomTenants = await transaction.get(
         db.collection('tenants').where('roomNumber', '==', roomNumber)
       );
-      const allApplications = roomType === 'Shared'
-        ? null
-        : await transaction.get(db.collection('applications'));
+      const pendingApplications = await transaction.get(
+        db.collection('applications').where('status', 'in', ['Pending', 'Under Review'])
+      );
 
       if (!currentApplication.exists ||
           (currentApplication.data()?.status !== 'Pending' && currentApplication.data()?.status !== 'Under Review')) {
@@ -1383,12 +1381,25 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
         );
       }
 
-      const competingApplications = allApplications?.docs.filter((candidate) =>
-          candidate.id !== applicationId &&
-          getRoomNumber(candidate.get('preferredRoom')) === roomNumber &&
-          (candidate.get('status') === 'Pending' || candidate.get('status') === 'Under Review')
-        ) ?? [];
-      const rejectionReason = `Room ${roomNumber} was assigned to another applicant.`;
+      const remainingSlots = Math.max(capacity - projectedOccupants, 0);
+      const competingRejections = selectCompetingApplicationsToReject(
+        pendingApplications.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ref: docSnap.ref,
+          preferredRoom: docSnap.get('preferredRoom'),
+          status: docSnap.get('status'),
+          numberOfOccupants: docSnap.get('numberOfOccupants'),
+          smsConsent: docSnap.get('smsConsent'),
+          phone: docSnap.get('phone')
+        })),
+        {
+          approvedApplicationId: applicationId,
+          roomNumber,
+          roomType: actualRoomType,
+          remainingSlots,
+          extractRoomNumber: getRoomNumber
+        }
+      );
       const roomRent = Number(
         currentRoomData.monthlyRent ?? defaultRent[actualRoomType] ?? 1200
       );
@@ -1461,27 +1472,27 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
       if (application.smsConsent === true) {
         smsRecipients.push({
           phone: application.phone,
-          message: `Your application for Room ${roomNumber} was approved. Please check your email for a secure password setup link.`
+          message: buildApprovalSms(roomNumber, typeof request.data?.adminNote === 'string' ? request.data.adminNote.trim() : '')
         });
       }
 
-      for (const competingApplication of competingApplications) {
-        transaction.update(competingApplication.ref, {
+      for (const { candidate, rejectionReason, smsMessage } of competingRejections) {
+        transaction.update(candidate.ref, {
           status: 'Rejected',
           rejectionReason,
           reviewedAt: now,
           reviewedBy: request.auth?.uid
         });
-        if (competingApplication.get('smsConsent') === true) {
+        if (candidate.smsConsent === true) {
           smsRecipients.push({
-            phone: competingApplication.get('phone'),
-            message: `Your application for Room ${roomNumber} was not approved because it was assigned to another applicant.`
+            phone: candidate.phone,
+            message: smsMessage
           });
         }
       }
 
       return {
-        automaticallyRejectedCount: competingApplications.length,
+        automaticallyRejectedCount: competingRejections.length,
         smsRecipients,
         smsSkippedCount
       };
@@ -1562,9 +1573,7 @@ export const rejectTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
     const adminContactPhone = admins.docs
       .map((admin) => (typeof admin.get('phone') === 'string' ? admin.get('phone').trim() : ''))
       .find((phone) => Boolean(formatSemaphoreNumber(phone)));
-    const message = adminContactPhone
-      ? `Your tenant application was not approved. Please contact the boarding house administrator at ${adminContactPhone} for more information.`
-      : 'Your tenant application was not approved. Please contact the boarding house administrator for more information.';
+    const message = buildManualRejectionSms(reason, adminContactPhone);
     smsResult = await sendSemaphoreSms(smsRecipient.phone, message);
   }
   return {
@@ -3571,6 +3580,127 @@ export const createTenantBill = onCall(async (request) => {
   return { billId: billRef.id, balance: balanceAfter };
 });
 
+export const updateTenantBill = onCall(async (request) => {
+  await requireAdministrator(request.auth?.uid);
+  const billId = typeof request.data?.billId === 'string' ? request.data.billId.trim() : '';
+  const amount = Number(request.data?.amount);
+  const dueDate = request.data?.dueDate;
+  const description = typeof request.data?.description === 'string'
+    ? request.data.description.trim()
+    : '';
+  const editReason = typeof request.data?.editReason === 'string'
+    ? request.data.editReason.trim()
+    : '';
+  const rawOverdueSurcharge = request.data?.overdueSurcharge;
+  const hasOverdueSurchargeInput =
+    rawOverdueSurcharge !== undefined && rawOverdueSurcharge !== null && rawOverdueSurcharge !== '';
+  if (hasOverdueSurchargeInput) {
+    const numeric = Number(rawOverdueSurcharge);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      throw new HttpsError('invalid-argument', 'Overdue surcharge must be zero or a positive amount.');
+    }
+  }
+  const overdueSurcharge = normalizeOverdueSurchargeAmount(rawOverdueSurcharge);
+  if (!billId || !Number.isFinite(amount) || amount <= 0 || !isValidDateString(dueDate)) {
+    throw new HttpsError('invalid-argument', 'Provide a bill ID, a positive amount, and a valid due date.');
+  }
+  if (description.length > 160) {
+    throw new HttpsError('invalid-argument', 'Bill description must be 160 characters or fewer.');
+  }
+  if (editReason.length > 300) {
+    throw new HttpsError('invalid-argument', 'Edit reason must be 300 characters or fewer.');
+  }
+
+  const billRef = db.collection('bills').doc(billId);
+  return db.runTransaction(async (transaction) => {
+    const billSnapshot = await transaction.get(billRef);
+    if (!billSnapshot.exists) {
+      throw new HttpsError('not-found', 'Bill record not found.');
+    }
+    const billData = billSnapshot.data()!;
+    const tenantId = typeof billData.tenantId === 'string' ? billData.tenantId : '';
+    if (!tenantId) {
+      throw new HttpsError('failed-precondition', 'Bill is missing a tenant reference.');
+    }
+    const tenantRef = db.collection('tenants').doc(tenantId);
+    const [tenantSnapshot, pendingSubmissionsSnapshot] = await Promise.all([
+      transaction.get(tenantRef),
+      transaction.get(
+        db.collection('paymentSubmissions')
+          .where('tenantId', '==', tenantId)
+          .where('status', '==', 'PENDING_VERIFICATION')
+      )
+    ]);
+    if (!tenantSnapshot.exists) {
+      throw new HttpsError('not-found', 'Tenant account not found.');
+    }
+
+    const hasPendingPaymentSubmission = pendingSubmissionsSnapshot.docs.some((doc) => {
+      const ids = doc.get('billIds');
+      return Array.isArray(ids) && ids.includes(billId);
+    });
+
+    const category = typeof billData.category === 'string' ? billData.category : 'Additional Charges';
+    let computed;
+    try {
+      computed = computeBillEdit({
+        existing: {
+          category,
+          amount: Number(billData.amount ?? 0),
+          amountPaid: Number(billData.amountPaid ?? 0),
+          balanceDue: Number(billData.balanceDue ?? billData.amount ?? 0),
+          dueDate: String(billData.dueDate ?? ''),
+          status: String(billData.status ?? 'Unpaid'),
+          overdueSurcharge: Number(billData.overdueSurcharge ?? 0),
+          overdueSurchargeApplied: billData.overdueSurchargeApplied === true,
+          utilityDetails:
+            billData.utilityDetails && typeof billData.utilityDetails === 'object'
+              ? (billData.utilityDetails as Record<string, unknown>)
+              : undefined
+        },
+        currentTenantBalance: Number(tenantSnapshot.get('balance') ?? 0),
+        amount,
+        dueDate,
+        description: description || String(billData.description ?? category),
+        overdueSurcharge,
+        hasPendingPaymentSubmission
+      });
+    } catch (error) {
+      throw new HttpsError(
+        'failed-precondition',
+        error instanceof Error ? error.message : 'This bill cannot be edited.'
+      );
+    }
+
+    transaction.update(tenantRef, { balance: computed.newTenantBalance });
+    transaction.update(billRef, {
+      amount: computed.amount,
+      balanceDue: computed.balanceDue,
+      dueDate: computed.dueDate,
+      description: computed.description,
+      status: computed.status,
+      overdueSurcharge: computed.overdueSurcharge,
+      overdueSurchargeApplied: computed.overdueSurchargeApplied,
+      ...(computed.overdueSurchargeApplied
+        ? { overdueSurchargeAppliedAt: FieldValue.serverTimestamp() }
+        : { overdueSurchargeAppliedAt: FieldValue.delete() }),
+      ...(computed.updatedUtilityDetails ? { utilityDetails: computed.updatedUtilityDetails } : {}),
+      ...(editReason ? { lastEditReason: editReason } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: request.auth?.uid ?? ''
+    });
+
+    return {
+      billId,
+      tenantId,
+      balance: computed.newTenantBalance,
+      amount: computed.amount,
+      balanceDue: computed.balanceDue,
+      status: computed.status
+    };
+  });
+});
+
 export const createRoomUtilityBills = onCall(async (request) => {
   await requireAdministrator(request.auth?.uid);
   const tenantId = typeof request.data?.tenantId === 'string' ? request.data.tenantId : '';
@@ -3610,68 +3740,128 @@ export const createRoomUtilityBills = onCall(async (request) => {
       'Provide exactly one tenant or shared room, a positive amount, a valid category, and a due date.'
     );
   }
-  if (category === 'Utilities' && hasOverdueSurchargeInput && overdueSurcharge > 0) {
-    throw new HttpsError('invalid-argument', 'Overdue surcharge is not available for utility bills.');
-  }
-
   let utilityDetails: Record<string, string | number> | undefined;
+  let resolvedUtilityLateSurcharge = 0;
   if (rawUtilityDetails !== undefined && rawUtilityDetails !== null) {
     if (category !== 'Utilities' || typeof rawUtilityDetails !== 'object' ||
         Array.isArray(rawUtilityDetails)) {
       throw new HttpsError('invalid-argument', 'Utility details are only valid for utility bills.');
     }
     const details = rawUtilityDetails as Record<string, unknown>;
+    const rawUtilityType = details['utilityType'];
+    const utilityType =
+      rawUtilityType === 'water' || rawUtilityType === 'electricity'
+        ? rawUtilityType
+        : rawUtilityType === undefined || rawUtilityType === null || rawUtilityType === ''
+          ? undefined
+          : null;
+    if (utilityType === null) {
+      throw new HttpsError('invalid-argument', 'Utility type must be water or electricity.');
+    }
     const readingPeriodStart = details['readingPeriodStart'];
     const readingPeriodEnd = details['readingPeriodEnd'];
-    const waterUnits = Number(details['waterUnits']);
-    const waterRate = Number(details['waterRate']);
-    const electricityPreviousReading = Number(details['electricityPreviousReading']);
-    const electricityCurrentReading = Number(details['electricityCurrentReading']);
-    const electricityRate = Number(details['electricityRate']);
-    const additionalCharges = Number(details['additionalCharges']);
-    const lateSurchargeAmount = Number(details['lateSurchargeAmount']);
-    const additionalChargeDescription =
-      typeof details['additionalChargeDescription'] === 'string'
-        ? details['additionalChargeDescription'].trim()
-        : '';
-    const nonNegativeValues = [
-      waterUnits,
-      waterRate,
-      electricityPreviousReading,
-      electricityCurrentReading,
-      electricityRate,
-      additionalCharges,
-      lateSurchargeAmount
-    ];
+    const lateSurchargeAmount = Number(details['lateSurchargeAmount'] ?? 0);
     if (!isValidDateString(readingPeriodStart) ||
         !isValidDateString(readingPeriodEnd) ||
         readingPeriodEnd < readingPeriodStart ||
-        nonNegativeValues.some((value) => !Number.isFinite(value) || value < 0) ||
-        electricityCurrentReading < electricityPreviousReading ||
-        additionalChargeDescription.length > 80) {
-      throw new HttpsError('invalid-argument', 'Provide valid utility readings, rates, charges, and period.');
+        !Number.isFinite(lateSurchargeAmount) || lateSurchargeAmount < 0) {
+      throw new HttpsError('invalid-argument', 'Provide a valid reading period and surcharge amount.');
     }
-    const calculatedAmount = Math.round((
-      waterUnits * waterRate +
-      (electricityCurrentReading - electricityPreviousReading) * electricityRate +
-      additionalCharges
-    ) * 100) / 100;
-    if (Math.abs(calculatedAmount - totalAmount) > 0.01) {
-      throw new HttpsError('invalid-argument', 'The utility bill total does not match its usage and charges.');
+    resolvedUtilityLateSurcharge = normalizeOverdueSurchargeAmount(lateSurchargeAmount);
+
+    if (utilityType === 'water') {
+      const waterAmount = Number(details['waterAmount'] ?? totalAmount);
+      if (!Number.isFinite(waterAmount) || waterAmount <= 0 || Math.abs(waterAmount - totalAmount) > 0.01) {
+        throw new HttpsError('invalid-argument', 'Provide a valid total amount due for the water bill.');
+      }
+      utilityDetails = {
+        utilityType: 'water',
+        readingPeriodStart,
+        readingPeriodEnd,
+        waterAmount: Math.round(waterAmount * 100) / 100,
+        waterUnits: 0,
+        waterRate: 0,
+        electricityPreviousReading: 0,
+        electricityCurrentReading: 0,
+        electricityRate: 0,
+        additionalCharges: 0,
+        additionalChargeDescription: '',
+        lateSurchargeAmount: resolvedUtilityLateSurcharge,
+        roomTotalAmount: totalAmount
+      };
+    } else {
+      const waterUnits = utilityType === 'electricity' ? 0 : Number(details['waterUnits'] ?? 0);
+      const waterRate = utilityType === 'electricity' ? 0 : Number(details['waterRate'] ?? 0);
+      const electricityPreviousReading = Number(details['electricityPreviousReading'] ?? 0);
+      const electricityCurrentReading = Number(details['electricityCurrentReading'] ?? 0);
+      const electricityRate = Number(details['electricityRate'] ?? 0);
+      const hasSharedBreakdown =
+        details['vatcAmount'] !== undefined ||
+        details['fcAmount'] !== undefined ||
+        details['sharedRoomCount'] !== undefined;
+      const vatcAmount = hasSharedBreakdown ? Number(details['vatcAmount'] ?? 0) : 0;
+      const fcAmount = hasSharedBreakdown ? Number(details['fcAmount'] ?? 0) : 0;
+      const sharedRoomCount = hasSharedBreakdown ? Number(details['sharedRoomCount'] ?? 0) : 0;
+      let additionalCharges = Number(details['additionalCharges'] ?? 0);
+      if (hasSharedBreakdown) {
+        if (!Number.isFinite(vatcAmount) || vatcAmount < 0 ||
+            !Number.isFinite(fcAmount) || fcAmount < 0 ||
+            !Number.isInteger(sharedRoomCount) || sharedRoomCount < 1) {
+          throw new HttpsError('invalid-argument', 'Provide valid VATC, FC, and room count values.');
+        }
+        const expectedSharedCharge = Math.round(((vatcAmount + fcAmount) / sharedRoomCount) * 100) / 100;
+        if (details['additionalCharges'] !== undefined &&
+            Math.abs(additionalCharges - expectedSharedCharge) > 0.01) {
+          throw new HttpsError('invalid-argument', 'Shared additional charge per room does not match (VATC + FC) divided by rooms.');
+        }
+        additionalCharges = expectedSharedCharge;
+      }
+      const additionalChargeDescription =
+        typeof details['additionalChargeDescription'] === 'string'
+          ? details['additionalChargeDescription'].trim()
+          : '';
+      const nonNegativeValues = [
+        waterUnits,
+        waterRate,
+        electricityPreviousReading,
+        electricityCurrentReading,
+        electricityRate,
+        additionalCharges
+      ];
+      if (nonNegativeValues.some((value) => !Number.isFinite(value) || value < 0) ||
+          electricityCurrentReading < electricityPreviousReading ||
+          additionalChargeDescription.length > 80) {
+        throw new HttpsError('invalid-argument', 'Provide valid utility readings, rates, charges, and period.');
+      }
+      const calculatedAmount = Math.round((
+        waterUnits * waterRate +
+        (electricityCurrentReading - electricityPreviousReading) * electricityRate +
+        additionalCharges
+      ) * 100) / 100;
+      if (Math.abs(calculatedAmount - totalAmount) > 0.01) {
+        throw new HttpsError('invalid-argument', 'The utility bill total does not match its usage and charges.');
+      }
+      utilityDetails = {
+        ...(utilityType ? { utilityType } : {}),
+        readingPeriodStart,
+        readingPeriodEnd,
+        waterUnits,
+        waterRate,
+        electricityPreviousReading,
+        electricityCurrentReading,
+        electricityRate,
+        ...(hasSharedBreakdown ? {
+          vatcAmount: Math.round(vatcAmount * 100) / 100,
+          fcAmount: Math.round(fcAmount * 100) / 100,
+          sharedRoomCount,
+          sharedChargePerRoom: additionalCharges
+        } : {}),
+        additionalCharges,
+        additionalChargeDescription,
+        lateSurchargeAmount: resolvedUtilityLateSurcharge,
+        roomTotalAmount: totalAmount
+      };
     }
-    utilityDetails = {
-      readingPeriodStart,
-      readingPeriodEnd,
-      waterUnits,
-      waterRate,
-      electricityPreviousReading,
-      electricityCurrentReading,
-      electricityRate,
-      additionalCharges,
-      additionalChargeDescription,
-      lateSurchargeAmount,
-      roomTotalAmount: totalAmount
-    };
   }
 
   const tenantRef = tenantId ? db.collection('tenants').doc(tenantId) : null;
@@ -3769,8 +3959,11 @@ export const createRoomUtilityBills = onCall(async (request) => {
         tenantId: occupant.id,
         balance: newBalance
       });
-      const eligibleOverdueSurcharge = isOverdueSurchargeEligibleCategory(category)
+      const effectiveConfiguredSurcharge = hasOverdueSurchargeInput
         ? overdueSurcharge
+        : resolvedUtilityLateSurcharge;
+      const eligibleOverdueSurcharge = isOverdueSurchargeEligibleCategory(category)
+        ? effectiveConfiguredSurcharge
         : 0;
       transaction.set(billRef, {
         tenantId: occupant.id,

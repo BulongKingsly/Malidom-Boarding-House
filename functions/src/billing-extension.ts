@@ -134,7 +134,7 @@ export function normalizeOverdueSurchargeAmount(value: unknown): number {
 }
 
 export function isOverdueSurchargeEligibleCategory(category: unknown): boolean {
-  return category !== 'Utilities' && category !== 'Penalties';
+  return category !== 'Penalties';
 }
 
 export function isDateAfterDueDate(dueDate: unknown, referenceDate: string): boolean {

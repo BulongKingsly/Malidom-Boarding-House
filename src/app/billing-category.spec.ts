@@ -110,8 +110,8 @@ describe('overdue surcharge helpers', () => {
     expect(effectiveBillTotalDue(bill, '2026-12-15')).toBe(1000);
   });
 
-  it('excludes Utilities and Penalties from overdue surcharge eligibility', () => {
-    expect(isOverdueSurchargeEligibleCategory('Utilities')).toBeFalse();
+  it('excludes only Penalties from overdue surcharge eligibility and includes Utilities', () => {
+    expect(isOverdueSurchargeEligibleCategory('Utilities')).toBeTrue();
     expect(isOverdueSurchargeEligibleCategory('Penalties')).toBeFalse();
     expect(isOverdueSurchargeEligibleCategory('Internet Fees')).toBeTrue();
     expect(isOverdueSurchargeEligibleCategory('Additional Charges')).toBeTrue();
@@ -125,7 +125,9 @@ describe('overdue surcharge helpers', () => {
       overdueSurcharge: 100,
       status: 'Overdue'
     };
-    expect(shouldApplyOverdueSurcharge({ ...base, category: 'Utilities' }, '2026-12-15')).toBeFalse();
+    expect(shouldApplyOverdueSurcharge({ ...base, category: 'Utilities' }, '2026-12-15')).toBeTrue();
+    expect(effectiveBillTotalDue({ ...base, category: 'Utilities' }, '2026-12-15')).toBe(1100);
+    expect(effectiveBillBalanceDue({ ...base, category: 'Utilities' }, '2026-12-15')).toBe(1100);
     expect(shouldApplyOverdueSurcharge({ ...base, category: 'Penalties' }, '2026-12-15')).toBeFalse();
   });
 

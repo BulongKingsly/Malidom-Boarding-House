@@ -1,7 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '../auth.service';
+import {
+  evaluatePasswordRequirements,
+  isPasswordCompliant,
+  PasswordRequirementCheck,
+  passwordPolicyValidator
+} from '../password-policy';
 
 @Component({
   selector: 'app-activate-account',
@@ -12,45 +20,134 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 })
 export class ActivateAccountComponent {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  token = '';
-  isSubmitted = false;
+  oobCode = '';
+  verifiedEmail = '';
+  verifying = true;
+  linkValid = false;
+  submitting = false;
+  showPassword = false;
+  showConfirmPassword = false;
   message = '';
   success = false;
 
   activationForm = this.formBuilder.nonNullable.group({
-    password: ['', [Validators.required, Validators.minLength(8)]],
-    confirmPassword: ['', [Validators.required, Validators.minLength(8)]]
+    password: ['', [Validators.required, passwordPolicyValidator()]],
+    confirmPassword: ['', [Validators.required]]
   });
 
   constructor() {
-    this.route.queryParamMap.subscribe((params) => {
-      this.token = params.get('token') ?? '';
-    });
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const mode = params.get('mode') ?? '';
+        const code = (params.get('oobCode') ?? '').trim();
+        void this.verifyLink(mode, code);
+      });
   }
 
-  async onSubmit(): Promise<void> {
-    this.isSubmitted = true;
-    this.message = '';
-    this.success = false;
+  get passwordValue(): string {
+    return this.activationForm.controls.password.value;
+  }
 
-    if (this.activationForm.invalid) {
-      this.message = 'Please enter a valid password.';
+  get confirmPasswordValue(): string {
+    return this.activationForm.controls.confirmPassword.value;
+  }
+
+  get passwordRequirements(): PasswordRequirementCheck[] {
+    return evaluatePasswordRequirements(this.passwordValue);
+  }
+
+  get passwordsMatch(): boolean {
+    return Boolean(this.passwordValue) && this.passwordValue === this.confirmPasswordValue;
+  }
+
+  get showMismatchHint(): boolean {
+    return Boolean(this.confirmPasswordValue) && !this.passwordsMatch;
+  }
+
+  get canSubmit(): boolean {
+    return this.linkValid &&
+      !this.verifying &&
+      !this.submitting &&
+      !this.success &&
+      isPasswordCompliant(this.passwordValue) &&
+      this.passwordsMatch;
+  }
+
+  private async verifyLink(mode: string, code: string): Promise<void> {
+    this.oobCode = code;
+    this.verifiedEmail = '';
+    this.linkValid = false;
+    this.success = false;
+    this.message = '';
+
+    if (!code || (mode && mode !== 'resetPassword')) {
+      this.verifying = false;
+      this.message = 'This password setup link is missing or invalid. Request a fresh link from the Forgot Password page.';
       return;
     }
 
-    const password = this.activationForm.getRawValue().password;
-    const confirmPassword = this.activationForm.getRawValue().confirmPassword;
+    this.verifying = true;
+    try {
+      this.verifiedEmail = await this.authService.verifyPasswordResetCode(code);
+      this.linkValid = true;
+    } catch (error) {
+      console.error('Password reset code verification failed:', error);
+      this.linkValid = false;
+      this.message = 'This password setup link is invalid or has expired. Please request a new link.';
+    } finally {
+      this.verifying = false;
+    }
+  }
+
+  async onSubmit(): Promise<void> {
+    if (!this.linkValid || !this.oobCode || this.submitting || this.success) {
+      return;
+    }
+
+    this.message = '';
+    const password = this.passwordValue;
+    const confirmPassword = this.confirmPasswordValue;
+
+    if (!isPasswordCompliant(password)) {
+      this.message = 'Please make sure your password meets all listed requirements.';
+      return;
+    }
 
     if (password !== confirmPassword) {
       this.message = 'Passwords do not match.';
       return;
     }
 
-    this.message = 'Account activation links have been replaced with Firebase password reset emails. Request a reset link from the sign-in page.';
-    this.activationForm.reset();
-    setTimeout(() => this.router.navigate(['/forgot-password']), 2000);
+    this.submitting = true;
+    try {
+      await this.authService.confirmPasswordReset(this.oobCode, password);
+      this.success = true;
+      this.message = 'Your password has been saved! You can now sign in with your new password.';
+      this.activationForm.reset();
+    } catch (error) {
+      console.error('Password reset confirmation failed:', error);
+      this.message = this.mapResetError(error);
+    } finally {
+      this.submitting = false;
+    }
+  }
+
+  private mapResetError(error: unknown): string {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+    if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') {
+      this.linkValid = false;
+      return 'This password setup link has expired or was already used. Please request a new link.';
+    }
+    if (code === 'auth/weak-password' || code === 'auth/password-does-not-meet-requirements') {
+      return 'Your password does not meet the security requirements. Please check all criteria below.';
+    }
+    return 'Unable to save your new password. Please request a new link and try again.';
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject, runInInjectionContext } from '@angular/core';
 import {
   Firestore,
   addDoc,
@@ -12,7 +12,7 @@ import {
   updateDoc,
   where
 } from '@angular/fire/firestore';
-import { Observable, of } from 'rxjs';
+import { Observable, catchError, distinctUntilChanged, of, shareReplay, switchMap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { TenantPhotoUploadService } from './tenant-photo-upload.service';
 import { NotificationService } from './notification.service';
@@ -58,23 +58,43 @@ export interface TenantReport {
 @Injectable({ providedIn: 'root' })
 export class TenantReportService {
   private readonly firestore = inject(Firestore, { optional: true });
+  private readonly injector = inject(Injector);
   private readonly authService = inject(AuthService);
   private readonly photoUpload = inject(TenantPhotoUploadService);
   private readonly notifications = inject(NotificationService);
   readonly reports$: Observable<TenantReport[]>;
 
   constructor() {
-    const user = this.authService.getCurrentUser();
-    if (!this.firestore || !user) {
+    const firestore = this.firestore;
+    if (!firestore) {
       this.reports$ = of([]);
       return;
     }
 
-    const reports = collection(this.firestore, 'tenantReports');
-    const reportsQuery = user.role === 'admin'
-      ? reports
-      : query(reports, where('tenantEmail', '==', user.email));
-    this.reports$ = collectionData(reportsQuery, { idField: 'id' }) as Observable<TenantReport[]>;
+    const user$ = this.authService.currentUser$ ?? of(this.authService.getCurrentUser());
+    this.reports$ = user$.pipe(
+      distinctUntilChanged(
+        (prev, curr) => prev?.id === curr?.id && prev?.role === curr?.role && prev?.email === curr?.email
+      ),
+      switchMap((user) => {
+        if (!user) {
+          return of([] as TenantReport[]);
+        }
+        return runInInjectionContext(this.injector, () => {
+          const reports = collection(firestore, 'tenantReports');
+          const reportsQuery = user.role === 'admin'
+            ? reports
+            : query(reports, where('tenantEmail', '==', user.email.trim().toLowerCase()));
+          return (collectionData(reportsQuery, { idField: 'id' }) as Observable<TenantReport[]>).pipe(
+            catchError((error) => {
+              console.error('Tenant reports could not be loaded:', error);
+              return of([] as TenantReport[]);
+            })
+          );
+        });
+      }),
+      shareReplay({ bufferSize: 1, refCount: true })
+    );
   }
 
   async submit(

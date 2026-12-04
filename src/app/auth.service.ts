@@ -2,10 +2,12 @@ import { Injectable, Injector, inject, runInInjectionContext } from '@angular/co
 import {
   Auth,
   User,
+  confirmPasswordReset as firebaseConfirmPasswordReset,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signOut
+  signOut,
+  verifyPasswordResetCode as firebaseVerifyPasswordResetCode
 } from '@angular/fire/auth';
 import {
   Firestore,
@@ -216,6 +218,20 @@ export class AuthService {
       throw new Error('Firebase Authentication is not configured.');
     }
     await sendPasswordResetEmail(this.auth, email.trim().toLowerCase());
+  }
+
+  async verifyPasswordResetCode(oobCode: string): Promise<string> {
+    if (!this.auth) {
+      throw new Error('Firebase Authentication is not configured.');
+    }
+    return firebaseVerifyPasswordResetCode(this.auth, oobCode.trim());
+  }
+
+  async confirmPasswordReset(oobCode: string, newPassword: string): Promise<void> {
+    if (!this.auth) {
+      throw new Error('Firebase Authentication is not configured.');
+    }
+    await firebaseConfirmPasswordReset(this.auth, oobCode.trim(), newPassword);
   }
 
   async updateProfilePhoto(photoURL: string): Promise<void> {

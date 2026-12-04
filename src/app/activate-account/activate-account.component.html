@@ -11,26 +11,79 @@
   <main class="auth-main">
     <section class="auth-card" aria-labelledby="activate-title">
       <div class="card-intro">
-        <h2 id="activate-title">Activate your account</h2>
-        <p class="subtitle">Set a secure password to complete your tenant account activation.</p>
+        <h2 id="activate-title">Set your password</h2>
+        <p class="subtitle" *ngIf="verifiedEmail; else defaultSubtitle">
+          Creating a new password for <strong>{{ verifiedEmail }}</strong>.
+        </p>
+        <ng-template #defaultSubtitle>
+          <p class="subtitle">Choose a strong password to activate your account or complete your password reset.</p>
+        </ng-template>
       </div>
 
-      <div *ngIf="message" class="message" [class.success-box]="success" [class.error-box]="!success" [attr.role]="success ? 'status' : 'alert'">
+      <div *ngIf="verifying" class="message info-box" role="status">
+        Verifying your password setup link…
+      </div>
+
+      <div *ngIf="!verifying && message" class="message"
+        [class.success-box]="success"
+        [class.error-box]="!success"
+        [attr.role]="success ? 'status' : 'alert'">
         {{ message }}
       </div>
 
-      <form [formGroup]="activationForm" (ngSubmit)="onSubmit()" class="auth-form" novalidate>
+      <div *ngIf="!verifying && success" class="action-links">
+        <a routerLink="/login" class="primary-btn link-btn">Continue to Sign In</a>
+      </div>
+
+      <div *ngIf="!verifying && !linkValid && !success" class="action-links">
+        <a routerLink="/forgot-password" class="primary-btn link-btn">Request a new password link</a>
+      </div>
+
+      <form *ngIf="!verifying && linkValid && !success"
+        [formGroup]="activationForm" (ngSubmit)="onSubmit()" class="auth-form" novalidate>
         <div class="field-group">
           <label for="password">New password</label>
-          <input id="password" type="password" formControlName="password" autocomplete="new-password" placeholder="At least 8 characters" />
+          <div class="password-wrap">
+            <input id="password"
+              [type]="showPassword ? 'text' : 'password'"
+              formControlName="password"
+              autocomplete="new-password"
+              placeholder="Create a strong password" />
+            <button type="button" class="show-toggle"
+              (click)="showPassword = !showPassword"
+              [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'">
+              {{ showPassword ? 'Hide' : 'Show' }}
+            </button>
+          </div>
         </div>
+
+        <ul class="password-rules" aria-label="Password requirements">
+          <li *ngFor="let rule of passwordRequirements" [class.met]="rule.met">
+            <span class="rule-icon" aria-hidden="true">{{ rule.met ? '✓' : '○' }}</span>
+            <span>{{ rule.label }}</span>
+          </li>
+        </ul>
 
         <div class="field-group">
           <label for="confirmPassword">Confirm password</label>
-          <input id="confirmPassword" type="password" formControlName="confirmPassword" autocomplete="new-password" placeholder="Re-enter your password" />
+          <div class="password-wrap">
+            <input id="confirmPassword"
+              [type]="showConfirmPassword ? 'text' : 'password'"
+              formControlName="confirmPassword"
+              autocomplete="new-password"
+              placeholder="Re-enter your password" />
+            <button type="button" class="show-toggle"
+              (click)="showConfirmPassword = !showConfirmPassword"
+              [attr.aria-label]="showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'">
+              {{ showConfirmPassword ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          <p *ngIf="showMismatchHint" class="field-error" role="alert">Passwords do not match.</p>
         </div>
 
-        <button type="submit" class="primary-btn">Activate account</button>
+        <button type="submit" class="primary-btn" [disabled]="!canSubmit">
+          {{ submitting ? 'Saving password…' : 'Save new password' }}
+        </button>
       </form>
     </section>
   </main>

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject, runInInjectionContext } from '@angular/core';
 import {
   Firestore,
   collection,
@@ -11,7 +11,7 @@ import {
   updateDoc,
   where
 } from '@angular/fire/firestore';
-import { Observable, of } from 'rxjs';
+import { Observable, catchError, distinctUntilChanged, of, shareReplay, switchMap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { NotificationService } from './notification.service';
 import { TenantPhotoUploadService } from './tenant-photo-upload.service';
@@ -42,23 +42,43 @@ export interface MaintenanceRequest {
 @Injectable({ providedIn: 'root' })
 export class MaintenanceService {
   private readonly firestore = inject(Firestore, { optional: true });
+  private readonly injector = inject(Injector);
   private readonly authService = inject(AuthService);
   private readonly notificationService = inject(NotificationService);
   private readonly photoUpload = inject(TenantPhotoUploadService);
   readonly requests$: Observable<MaintenanceRequest[]>;
 
   constructor() {
-    const user = this.authService.getCurrentUser();
-    if (!this.firestore || !user) {
+    const firestore = this.firestore;
+    if (!firestore) {
       this.requests$ = of([]);
       return;
     }
 
-    const requests = collection(this.firestore, 'maintenanceRequests');
-    const requestsQuery = user.role === 'admin'
-      ? requests
-      : query(requests, where('tenantEmail', '==', user.email));
-    this.requests$ = collectionData(requestsQuery, { idField: 'id' }) as Observable<MaintenanceRequest[]>;
+    const user$ = this.authService.currentUser$ ?? of(this.authService.getCurrentUser());
+    this.requests$ = user$.pipe(
+      distinctUntilChanged(
+        (prev, curr) => prev?.id === curr?.id && prev?.role === curr?.role && prev?.email === curr?.email
+      ),
+      switchMap((user) => {
+        if (!user) {
+          return of([] as MaintenanceRequest[]);
+        }
+        return runInInjectionContext(this.injector, () => {
+          const requests = collection(firestore, 'maintenanceRequests');
+          const requestsQuery = user.role === 'admin'
+            ? requests
+            : query(requests, where('tenantEmail', '==', user.email.trim().toLowerCase()));
+          return (collectionData(requestsQuery, { idField: 'id' }) as Observable<MaintenanceRequest[]>).pipe(
+            catchError((error) => {
+              console.error('Maintenance requests could not be loaded:', error);
+              return of([] as MaintenanceRequest[]);
+            })
+          );
+        });
+      }),
+      shareReplay({ bufferSize: 1, refCount: true })
+    );
   }
 
   async submit(input: {

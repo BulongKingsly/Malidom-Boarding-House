@@ -74,6 +74,58 @@
 .message { margin: 0 0 16px; padding: 12px 14px; border-radius: 14px; border: 1px solid transparent; font-size: 0.92rem; line-height: 1.5; }
 .error-box { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
 .success-box { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.info-box { background: #f8fafc; color: #334155; border-color: #e2e8f0; }
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.password-wrap input { padding-right: 64px; }
+.show-toggle {
+  position: absolute;
+  right: 10px;
+  border: 0;
+  background: transparent;
+  color: #6b7280;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.show-toggle:hover { color: #111827; background: #f3f4f6; }
+
+.password-rules {
+  list-style: none;
+  margin: -4px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: grid;
+  gap: 6px;
+}
+.password-rules li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: #64748b;
+  transition: color 0.15s ease;
+}
+.password-rules li.met { color: #166534; font-weight: 600; }
+.rule-icon { width: 16px; text-align: center; font-weight: 700; }
+
+.field-error { margin: 2px 0 0; color: #9f1239; font-size: 0.82rem; font-weight: 600; }
+.action-links { display: grid; gap: 10px; }
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
 
 .primary-btn {
   width: 100%;

@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "mbhms-5c6e4"
-  }
+  },
+  "targets": {
+    "mbhms-5c6e4": {
+      "hosting": {
+        "primary": [
+          "mbhms-5c6e4"
+        ],
+        "malidom": [
+          "malidomboardinghouse"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

@@ -1331,7 +1331,7 @@ const ALLOWED_VISIT_TIME_SLOTS = new Set([
   'Late Afternoon (5:00 PM - 6:30 PM)'
 ]);
 
-export const submitRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+export const submitRoomVisitation = onCall({ invoker: 'public', secrets: [semaphoreApiKey] }, async (request) => {
   const input = (request.data ?? {}) as Record<string, unknown>;
   const fullname = typeof input.fullname === 'string' ? input.fullname.trim() : '';
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
@@ -1432,7 +1432,7 @@ export const submitRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async
   return { id: visitationRef.id, ...visitation };
 });
 
-export const decideRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+export const decideRoomVisitation = onCall({ invoker: 'public', secrets: [semaphoreApiKey] }, async (request) => {
   await requireAdministrator(request.auth?.uid);
   const visitationId = typeof request.data?.visitationId === 'string'
     ? request.data.visitationId.trim()
@@ -1497,7 +1497,7 @@ export const decideRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async
   };
 });
 
-export const deleteRoomVisitation = onCall(async (request) => {
+export const deleteRoomVisitation = onCall({ invoker: 'public' }, async (request) => {
   await requireAdministrator(request.auth?.uid);
   const visitationId = typeof request.data?.visitationId === 'string'
     ? request.data.visitationId.trim()
@@ -4720,7 +4720,7 @@ export const sendScheduledBillingReminders = onSchedule({
   );
 });
 
-export const requestPasswordResetOtp = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+export const requestPasswordResetOtp = onCall({ invoker: 'public', secrets: [semaphoreApiKey] }, async (request) => {
   const email = typeof request.data?.email === 'string'
     ? request.data.email.trim().toLowerCase()
     : '';
@@ -4815,7 +4815,7 @@ export const requestPasswordResetOtp = onCall({ secrets: [semaphoreApiKey] }, as
   };
 });
 
-export const verifyPasswordResetOtp = onCall(async (request) => {
+export const verifyPasswordResetOtp = onCall({ invoker: 'public' }, async (request) => {
   const email = typeof request.data?.email === 'string'
     ? request.data.email.trim().toLowerCase()
     : '';

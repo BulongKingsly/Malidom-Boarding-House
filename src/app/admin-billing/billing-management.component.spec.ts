@@ -1087,7 +1087,7 @@ describe('BillingManagementComponent', () => {
     });
 
     expect(component.roomBillSplitPreview.map((share) => share.amount))
-      .toEqual([3.33, 3.33, 3.34]);
+      .toEqual([10, 10, 10]);
 
     await component.generateBill();
 
@@ -1101,7 +1101,7 @@ describe('BillingManagementComponent', () => {
     });
   });
 
-  it('previews a utility share based on current occupants rather than room capacity', () => {
+  it('splits metered electricity by current occupants while keeping shared water fixed per person', () => {
     tenantService.addTenant({
       name: 'Roommate One',
       email: 'one@example.com',
@@ -1129,10 +1129,15 @@ describe('BillingManagementComponent', () => {
     component.selectedTenant = tenantService.getTenantsSnapshot().find(
       (tenant) => tenant.email === 'one@example.com'
     )!;
+    component.billCategory = 'Utilities';
     component.amount = 900;
 
+    component.utilityType = 'electricity';
     expect(component.selectedRoomOccupants).toBe(3);
     expect(component.selectedTenantUtilityShare).toBe(300);
+
+    component.utilityType = 'water';
+    expect(component.selectedTenantUtilityShare).toBe(900);
   });
 
   it('charges Suite utilities to one tenant account instead of splitting by occupants', () => {

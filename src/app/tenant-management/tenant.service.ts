@@ -5,6 +5,7 @@ import {
   Firestore,
   collection,
   collectionData,
+  deleteField,
   doc,
   getDoc,
   query,
@@ -45,21 +46,89 @@ export interface Tenant {
   name: string;
   email: string;
   phone: string;
+  address?: string;
+  emergencyContact?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
   roomNumber: string;
   roomType?: RoomType;
   numberOfOccupants?: number;
   maxOccupancyCapacity?: number;
   leaseType?: LeaseType;
   leaseStatus?: 'pending' | 'active';
+  approvedAt?: string;
+  approvedApplicationId?: string;
   securityDepositAmount?: number;
   securityDepositMonths?: number;
   desiredMoveInDate?: string;
+  actualMoveInDate?: string;
   leaseStartDate: string;
   leaseEndDate: string;
+  leaseRenewalDeclined?: boolean;
   rentAmount: number;
   status: 'active' | 'inactive' | 'pending';
   balance: number;
   registeredDate: string;
+}
+
+export interface RoomPhotoItem {
+  url: string;
+  label: string;
+}
+
+export const MAX_ROOM_PHOTO_LABEL_LENGTH = 40;
+export const UPCOMING_AVAILABILITY_WINDOW_DAYS = 45;
+
+export function getLocalIsoDate(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function isDateWithinUpcomingWindow(
+  dateValue: string | undefined,
+  referenceDate = getLocalIsoDate(),
+  windowDays = UPCOMING_AVAILABILITY_WINDOW_DAYS
+): boolean {
+  if (!dateValue) {
+    return false;
+  }
+  const targetMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue.trim());
+  const refMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(referenceDate.trim());
+  if (!targetMatch || !refMatch) {
+    return false;
+  }
+  const targetUtc = Date.UTC(Number(targetMatch[1]), Number(targetMatch[2]) - 1, Number(targetMatch[3]));
+  const refUtc = Date.UTC(Number(refMatch[1]), Number(refMatch[2]) - 1, Number(refMatch[3]));
+  const diffDays = Math.round((targetUtc - refUtc) / 86_400_000);
+  return diffDays >= 0 && diffDays <= windowDays;
+}
+
+export function normalizeRoomPhotoLabels(
+  imageUrls: readonly string[],
+  imageLabels?: readonly string[]
+): string[] {
+  return imageUrls.map((_, index) =>
+    String(imageLabels?.[index] ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_ROOM_PHOTO_LABEL_LENGTH)
+  );
+}
+
+export function getRoomPhotoItems(room: Pick<Room, 'imageUrl' | 'imageUrls' | 'imageLabels'>): RoomPhotoItem[] {
+  const urls = room.imageUrls?.length
+    ? room.imageUrls
+    : room.imageUrl
+      ? [room.imageUrl]
+      : [];
+  const labels = normalizeRoomPhotoLabels(urls, room.imageLabels);
+  return urls.map((url, index) => ({
+    url,
+    label: labels[index] ?? ''
+  }));
 }
 
 export interface Room {
@@ -73,7 +142,11 @@ export interface Room {
   securityDepositAmount?: number;
   imageUrl?: string;
   imageUrls?: string[];
+  imageLabels?: string[];
   description?: string;
+  upcomingAvailableDate?: string;
+  upcomingAvailableSlots?: number;
+  upcomingAvailabilityTenantId?: string;
 }
 
 export interface RoomAssignmentValidationResult {
@@ -136,6 +209,115 @@ export class TenantService {
     return room.status === 'vacant' && occupants === 0 && requestedOccupants <= maxCapacity;
   }
 
+  isRoomUpcomingAvailable(room: Room, requestedOccupants = 1, todayDate?: string): boolean {
+    if (room.status === 'maintenance' || !Number.isInteger(requestedOccupants) || requestedOccupants < 1) {
+      return false;
+    }
+    if (!isDateWithinUpcomingWindow(room.upcomingAvailableDate, todayDate)) {
+      return false;
+    }
+    const upcomingSlots = Number(room.upcomingAvailableSlots ?? 0);
+    if (!Number.isInteger(upcomingSlots) || upcomingSlots < 1) {
+      return false;
+    }
+    const maxCapacity = this.getRoomCapacity(room);
+    if (room.roomType === 'Single') {
+      return requestedOccupants === 1;
+    }
+    if (room.roomType === 'Shared') {
+      const occupants = room.currentOccupants ?? (room.status === 'occupied' ? 1 : 0);
+      const upcomingCapacity = Math.min(maxCapacity, Math.max(maxCapacity - occupants, 0) + upcomingSlots);
+      return requestedOccupants <= upcomingCapacity;
+    }
+    return requestedOccupants <= maxCapacity;
+  }
+
+  isRoomBookableOrUpcoming(room: Room, requestedOccupants = 1, todayDate?: string): boolean {
+    return this.isRoomAvailable(room, requestedOccupants) ||
+      this.isRoomUpcomingAvailable(room, requestedOccupants, todayDate);
+  }
+
+  async setLeaseNonRenewalListing(tenant: Tenant, nonRenewing: boolean): Promise<void> {
+    if (tenant.status !== 'active') {
+      throw new Error('Only active tenants can be marked for lease non-renewal.');
+    }
+    if (nonRenewing && !isDateWithinUpcomingWindow(tenant.leaseEndDate)) {
+      throw new Error(
+        `Only leases ending within the next ${UPCOMING_AVAILABILITY_WINDOW_DAYS} days can be posted as upcoming available rooms.`
+      );
+    }
+
+    const updatedTenants = this.tenantsSubject.value.map((item) =>
+      item.id === tenant.id ? { ...item, leaseRenewalDeclined: nonRenewing } : item
+    );
+    const roomNumber = Number.parseInt(tenant.roomNumber, 10);
+    const room = this.roomsSubject.value.find((entry) => entry.number === roomNumber);
+    const remainingNonRenewing = updatedTenants
+      .filter((item) =>
+        item.status === 'active' &&
+        Number.parseInt(item.roomNumber, 10) === roomNumber &&
+        item.leaseRenewalDeclined === true &&
+        isDateWithinUpcomingWindow(item.leaseEndDate)
+      )
+      .sort((a, b) => a.leaseEndDate.localeCompare(b.leaseEndDate));
+
+    const earliest = remainingNonRenewing[0];
+    const nextUpcomingDate = earliest?.leaseEndDate;
+    const nextUpcomingSlots = earliest
+      ? remainingNonRenewing
+          .filter((item) => item.leaseEndDate === earliest.leaseEndDate)
+          .reduce((sum, item) => sum + Math.max(1, item.numberOfOccupants ?? 1), 0)
+      : undefined;
+    const nextUpcomingTenantId = earliest?.id;
+
+    if (this.firestore) {
+      await runInInjectionContext(this.injector, () =>
+        updateDoc(doc(this.firestore!, 'tenants', tenant.id), {
+          leaseRenewalDeclined: nonRenewing
+        })
+      );
+      if (room && room.status !== 'maintenance') {
+        await runInInjectionContext(this.injector, () =>
+          updateDoc(doc(this.firestore!, 'rooms', String(roomNumber)), nextUpcomingDate
+            ? {
+                upcomingAvailableDate: nextUpcomingDate,
+                upcomingAvailableSlots: nextUpcomingSlots,
+                upcomingAvailabilityTenantId: nextUpcomingTenantId
+              }
+            : {
+                upcomingAvailableDate: deleteField(),
+                upcomingAvailableSlots: deleteField(),
+                upcomingAvailabilityTenantId: deleteField()
+              })
+        );
+      }
+    }
+
+    this.tenantsSubject.next(updatedTenants);
+    if (room && room.status !== 'maintenance') {
+      this.roomsSubject.next(this.roomsSubject.value.map((entry) => {
+        if (entry.number !== roomNumber) {
+          return entry;
+        }
+        if (nextUpcomingDate) {
+          return {
+            ...entry,
+            upcomingAvailableDate: nextUpcomingDate,
+            upcomingAvailableSlots: nextUpcomingSlots,
+            upcomingAvailabilityTenantId: nextUpcomingTenantId
+          };
+        }
+        const {
+          upcomingAvailableDate: _date,
+          upcomingAvailableSlots: _slots,
+          upcomingAvailabilityTenantId: _tenantId,
+          ...rest
+        } = entry;
+        return rest;
+      }));
+    }
+  }
+
   getRoomCapacity(room: Room): number {
     if (room.roomType === 'Single') {
       return 1;
@@ -149,18 +331,14 @@ export class TenantService {
   calculateRoomChargeShare(
     room: Room,
     totalAmount: number,
-    addedOccupants = 0,
+    _addedOccupants = 0,
     chargeOccupants = 1
   ): number {
     if (room.roomType !== 'Shared') {
       return totalAmount;
     }
-    const currentOccupants = room.currentOccupants ?? (room.status === 'occupied' ? 1 : 0);
-    const totalOccupants = currentOccupants + addedOccupants;
-    if (totalOccupants <= 0) {
-      return totalAmount;
-    }
-    return Math.round((totalAmount * chargeOccupants / totalOccupants) * 100) / 100;
+    const occupants = Math.max(chargeOccupants, 1);
+    return Math.round((totalAmount * occupants) * 100) / 100;
   }
 
   getTenantById(id: string): Tenant | undefined {
@@ -302,8 +480,10 @@ export class TenantService {
       const updates: Partial<Tenant> = {
         leaseStartDate: details.leaseStartDate,
         leaseEndDate: details.leaseEndDate,
+        actualMoveInDate: tenant.actualMoveInDate || details.leaseStartDate,
         rentAmount: result.data.rentAmount,
         leaseStatus: 'active',
+        leaseRenewalDeclined: false,
         securityDepositAmount: result.data.securityDepositAmount,
         balance: result.data.balance
       };
@@ -352,8 +532,9 @@ export class TenantService {
       return false;
     }
 
-    const { imageUrl, imageUrls, description, ...roomFields } = roomDetails;
+    const { imageUrl, imageUrls, imageLabels, description, ...roomFields } = roomDetails;
     const normalizedImageUrls = imageUrls?.length ? imageUrls : imageUrl ? [imageUrl] : [];
+    const normalizedImageLabels = normalizeRoomPhotoLabels(normalizedImageUrls, imageLabels);
     const trimmedImageUrl = imageUrl?.trim();
     const trimmedDescription = description?.trim();
     const newRoom: Room = {
@@ -362,7 +543,11 @@ export class TenantService {
       status: 'vacant',
       currentOccupants: 0,
       ...(normalizedImageUrls.length
-        ? { imageUrl: normalizedImageUrls[0], imageUrls: normalizedImageUrls }
+        ? {
+            imageUrl: normalizedImageUrls[0],
+            imageUrls: normalizedImageUrls,
+            ...(normalizedImageLabels.some(Boolean) ? { imageLabels: normalizedImageLabels } : {})
+          }
         : trimmedImageUrl ? { imageUrl: trimmedImageUrl } : {}),
       ...(trimmedDescription ? { description: trimmedDescription } : {})
     };
@@ -383,6 +568,7 @@ export class TenantService {
       securityDepositAmount: number;
       description: string;
       imageUrls: string[];
+      imageLabels?: string[];
     }
   ): Promise<void> {
     if (!this.firestore) {
@@ -414,6 +600,10 @@ export class TenantService {
       throw new Error(`Capacity cannot be lower than the ${activeOccupants} current occupant(s).`);
     }
 
+    const normalizedImageLabels = normalizeRoomPhotoLabels(
+      details.imageUrls,
+      details.imageLabels
+    );
     const updates = {
       roomType: details.roomType,
       maxOccupancyCapacity,
@@ -421,7 +611,8 @@ export class TenantService {
       securityDepositAmount: details.securityDepositAmount,
       description: details.description.trim(),
       imageUrls: details.imageUrls,
-      imageUrl: details.imageUrls[0] ?? ''
+      imageUrl: details.imageUrls[0] ?? '',
+      imageLabels: normalizedImageLabels
     };
     await updateDoc(doc(this.firestore, 'rooms', String(roomNumber)), updates);
     this.roomsSubject.next(currentRooms.map((item) =>
@@ -486,7 +677,6 @@ export class TenantService {
         : room
     );
     this.roomsSubject.next(updatedRooms);
-    this.recalculateSharedRoomRent(roomNumber);
     const updatedRoom = updatedRooms.find((room) => room.number === roomNumber);
     if (updatedRoom) {
       void this.updateRoomStatusInFirestore(

@@ -1,18 +1,22 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
-import { AuthService, TenantApplication } from '../auth.service';
+import { AuthService, RoomVisitation, TenantApplication } from '../auth.service';
 import { AdminApplicationsComponent } from './admin-applications.component';
 
 describe('AdminApplicationsComponent', () => {
   let fixture: ComponentFixture<AdminApplicationsComponent>;
   let component: AdminApplicationsComponent;
   let applications$: BehaviorSubject<TenantApplication[]>;
+  let visitations$: BehaviorSubject<RoomVisitation[]>;
   let authService: {
     applications$: BehaviorSubject<TenantApplication[]>;
+    visitations$: BehaviorSubject<RoomVisitation[]>;
     getApplications: () => TenantApplication[];
     approveApplication: jasmine.Spy;
     rejectApplication: jasmine.Spy;
     deleteApplication: jasmine.Spy;
+    decideRoomVisitation: jasmine.Spy;
+    deleteRoomVisitation: jasmine.Spy;
   };
 
   const sampleApplication: TenantApplication = {
@@ -48,9 +52,32 @@ describe('AdminApplicationsComponent', () => {
       sampleApplication,
       competingApplication
     ]);
+    visitations$ = new BehaviorSubject<RoomVisitation[]>([{
+      id: 'visit-1',
+      fullname: 'Paolo Reyes',
+      email: 'paolo@example.com',
+      phone: '09175556666',
+      preferredRoom: 'Room 201',
+      preferredVisitDate: '2026-12-20',
+      preferredVisitTime: 'Afternoon (1:00 PM - 5:00 PM)',
+      notes: 'Would like to check natural lighting.',
+      smsConsent: true,
+      status: 'Pending',
+      submittedAt: '2026-12-03T10:00:00.000Z'
+    }]);
     authService = {
       applications$,
+      visitations$,
       getApplications: () => applications$.value,
+      decideRoomVisitation: jasmine.createSpy('decideRoomVisitation').and.resolveTo({
+        success: true,
+        message: 'Room visitation confirmed.',
+        smsStatus: 'queued'
+      }),
+      deleteRoomVisitation: jasmine.createSpy('deleteRoomVisitation').and.resolveTo({
+        success: true,
+        message: 'Room visitation request deleted.'
+      }),
       approveApplication: jasmine.createSpy('approveApplication').and.resolveTo({
         success: true,
         message: 'Application approved.',
@@ -171,6 +198,27 @@ describe('AdminApplicationsComponent', () => {
       'Incomplete contact verification.'
     );
     expect(component.decisionApplication).toBeNull();
+    expect(component.statusIsError).toBeFalse();
+  });
+
+  it('displays room visitation requests in the Room Visits tab and confirms them with an optional note', async () => {
+    component.activeTab = 'visitations';
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('Paolo Reyes');
+    expect(page.textContent).toContain('2026-12-20');
+
+    component.openVisitationDecision(visitations$.value[0], 'Confirmed');
+    component.visitationDecisionNote = 'Look for the caretaker at the gate.';
+    await component.confirmVisitationDecision();
+
+    expect(authService.decideRoomVisitation).toHaveBeenCalledWith(
+      'visit-1',
+      'Confirmed',
+      'Look for the caretaker at the gate.'
+    );
+    expect(component.visitationDecisionTarget).toBeNull();
     expect(component.statusIsError).toBeFalse();
   });
 });

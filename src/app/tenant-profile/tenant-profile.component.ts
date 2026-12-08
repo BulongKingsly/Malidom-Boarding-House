@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Firestore, doc, getDoc, updateDoc } from '@angular/fire/firestore';
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
-import { AuthService } from '../auth.service';
+import { AuthService, EMERGENCY_CONTACT_RELATIONSHIPS } from '../auth.service';
+import { AppFontScale, AppTheme, UiPreferencesService } from '../ui-preferences.service';
 
 @Component({
   selector: 'app-tenant-profile',
@@ -16,6 +17,15 @@ export class TenantProfileComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly firestore = inject(Firestore, { optional: true });
   private readonly storage = inject(Storage, { optional: true });
+  readonly uiPreferences = inject(UiPreferencesService);
+
+  setTheme(theme: AppTheme): void {
+    this.uiPreferences.setTheme(theme);
+  }
+
+  setFontScale(scale: AppFontScale): void {
+    this.uiPreferences.setFontScale(scale);
+  }
 
   isEditing = false;
   saveSuccess = false;
@@ -23,6 +33,7 @@ export class TenantProfileComponent implements OnInit {
   statusMessage = '';
   photoPreview: string | null = null;
   private photoFile: File | null = null;
+  readonly relationshipOptions = EMERGENCY_CONTACT_RELATIONSHIPS;
 
   profile = {
     name: '',
@@ -30,10 +41,14 @@ export class TenantProfileComponent implements OnInit {
     phone: '',
     room: '',
     leaseStatus: '',
+    actualMoveInDate: '',
     leaseStart: '',
     leaseEnd: '',
     address: '',
     emergencyContact: '',
+    emergencyContactName: '',
+    emergencyContactRelationship: '',
+    emergencyContactPhone: '',
     smsConsent: false,
     photoURL: ''
   };
@@ -63,10 +78,15 @@ export class TenantProfileComponent implements OnInit {
         phone: tenant['phone'] ?? '',
         room: tenant['roomNumber'] ?? '',
         leaseStatus: tenant['leaseStatus'] ?? '',
+        actualMoveInDate: tenant['actualMoveInDate'] ||
+          (tenant['leaseStatus'] !== 'pending' ? (tenant['leaseStartDate'] ?? '') : ''),
         leaseStart: tenant['leaseStartDate'] ?? '',
         leaseEnd: tenant['leaseEndDate'] ?? '',
         address: tenant['address'] ?? '',
         emergencyContact: tenant['emergencyContact'] ?? '',
+        emergencyContactName: tenant['emergencyContactName'] ?? '',
+        emergencyContactRelationship: tenant['emergencyContactRelationship'] ?? '',
+        emergencyContactPhone: tenant['emergencyContactPhone'] ?? '',
         smsConsent: tenant['smsConsent'] === true,
         photoURL: userProfile?.['photoURL'] ?? ''
       };
@@ -92,12 +112,36 @@ export class TenantProfileComponent implements OnInit {
     this.statusMessage = '';
   }
 
+  get hasCompleteEmergencyContact(): boolean {
+    return this.profile.emergencyContactName.trim().length >= 2 &&
+      this.profile.emergencyContactRelationship.trim().length >= 2 &&
+      /^\d{11}$/.test(this.profile.emergencyContactPhone.trim());
+  }
+
+  limitEmergencyPhoneNumber(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = input.value.replace(/\D/g, '').slice(0, 11);
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+    }
+    this.draft.emergencyContactPhone = digitsOnly;
+  }
+
   async saveEdit(): Promise<void> {
     const user = this.authService.getCurrentUser();
     if (!user || !this.firestore) {
       this.statusMessage = 'Your Firebase profile could not be updated.';
       return;
     }
+    const emergencyName = this.draft.emergencyContactName.trim();
+    const emergencyRelationship = this.draft.emergencyContactRelationship.trim();
+    const emergencyPhone = this.draft.emergencyContactPhone.trim();
+    if (emergencyName.length < 2 || !emergencyRelationship || !/^\d{11}$/.test(emergencyPhone)) {
+      this.statusMessage =
+        'Emergency contact person (name, relationship, and 11-digit contact number) is required.';
+      return;
+    }
+
     this.isSaving = true;
     this.saveSuccess = false;
     this.statusMessage = '';
@@ -112,10 +156,14 @@ export class TenantProfileComponent implements OnInit {
         photoURL = await getDownloadURL(upload.ref);
       }
 
+      const formattedEmergency = `${emergencyName} (${emergencyRelationship}) - ${emergencyPhone}`;
       await updateDoc(doc(this.firestore, 'tenants', user.id), {
         phone: this.draft.phone.trim(),
         address: this.draft.address.trim(),
-        emergencyContact: this.draft.emergencyContact.trim(),
+        emergencyContact: formattedEmergency,
+        emergencyContactName: emergencyName,
+        emergencyContactRelationship: emergencyRelationship,
+        emergencyContactPhone: emergencyPhone,
         smsConsent: this.draft.smsConsent,
         smsConsentVersion: 'tenant-alerts-v1',
         smsConsentUpdatedAt: new Date().toISOString()
@@ -124,7 +172,16 @@ export class TenantProfileComponent implements OnInit {
         await this.authService.updateProfilePhoto(photoURL);
       }
 
-      this.profile = { ...this.draft, photoURL };
+      this.profile = {
+        ...this.draft,
+        phone: this.draft.phone.trim(),
+        address: this.draft.address.trim(),
+        emergencyContact: formattedEmergency,
+        emergencyContactName: emergencyName,
+        emergencyContactRelationship: emergencyRelationship,
+        emergencyContactPhone: emergencyPhone,
+        photoURL
+      };
       this.draft = { ...this.profile };
       this.photoPreview = null;
       this.photoFile = null;

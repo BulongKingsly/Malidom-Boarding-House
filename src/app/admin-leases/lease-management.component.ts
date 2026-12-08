@@ -26,6 +26,12 @@ export class LeaseManagementComponent implements OnInit {
   };
   leaseError = '';
   isSavingLease = false;
+  nonRenewalBusyTenantId: string | null = null;
+  nonRenewalFeedback = '';
+  nonRenewalError = '';
+  revokingTenantId: string | null = null;
+  pendingLeaseFeedback = '';
+  pendingLeaseError = '';
   selectedRoom: Room | null = null;
   constructor(private tenantService: TenantService) {}
 
@@ -91,6 +97,41 @@ export class LeaseManagementComponent implements OnInit {
     return this.tenantService.getRoomCapacity(room);
   }
 
+  isRoomListedUpcoming(room: Room): boolean {
+    return this.tenantService.isRoomUpcomingAvailable(room);
+  }
+
+  isWithinNonRenewalWindow(tenant: Tenant): boolean {
+    const days = this.getDaysRemaining(tenant.leaseEndDate);
+    return tenant.status === 'active' &&
+      !this.isPendingLease(tenant) &&
+      Number.isFinite(days) &&
+      days >= 0 &&
+      days <= 45;
+  }
+
+  async toggleNonRenewalListing(tenant: Tenant): Promise<void> {
+    if (this.nonRenewalBusyTenantId) {
+      return;
+    }
+    const nextState = !tenant.leaseRenewalDeclined;
+    this.nonRenewalBusyTenantId = tenant.id;
+    this.nonRenewalFeedback = '';
+    this.nonRenewalError = '';
+    try {
+      await this.tenantService.setLeaseNonRenewalListing(tenant, nextState);
+      this.nonRenewalFeedback = nextState
+        ? `Room ${tenant.roomNumber} is now posted on the landing page as available by ${tenant.leaseEndDate}.`
+        : `Upcoming non-renewal listing removed for ${tenant.name} (Room ${tenant.roomNumber}).`;
+    } catch (error) {
+      this.nonRenewalError = error instanceof Error
+        ? error.message
+        : 'Could not update the lease non-renewal listing.';
+    } finally {
+      this.nonRenewalBusyTenantId = null;
+    }
+  }
+
   get tenantsInSelectedRoom(): Tenant[] {
     if (!this.selectedRoom) {
       return [];
@@ -125,6 +166,57 @@ export class LeaseManagementComponent implements OnInit {
 
   isPendingLease(tenant: Tenant): boolean {
     return tenant.leaseStatus === 'pending' || !tenant.leaseStartDate || !tenant.leaseEndDate;
+  }
+
+  getComplianceDaysElapsed(tenant: Tenant): number {
+    const rawDate = (tenant.approvedAt || tenant.registeredDate || '').slice(0, 10);
+    const start = this.parseDateOnly(rawDate);
+    const today = this.parseDateOnly(this.getTodayDateString());
+    if (!start || !today) {
+      return 0;
+    }
+    return Math.max(0, Math.round((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+  }
+
+  isPastComplianceDeadline(tenant: Tenant): boolean {
+    return this.getComplianceDaysElapsed(tenant) >= 3;
+  }
+
+  getComplianceDeadlineLabel(tenant: Tenant): string {
+    const elapsed = this.getComplianceDaysElapsed(tenant);
+    if (elapsed >= 3) {
+      return `Past 3-day deadline (${elapsed}d)`;
+    }
+    const remaining = 3 - elapsed;
+    return `${remaining} day${remaining === 1 ? '' : 's'} left`;
+  }
+
+  async revokePendingLease(tenant: Tenant): Promise<void> {
+    if (this.revokingTenantId) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `Revoke approval and delete ${tenant.name}'s account for Room ${tenant.roomNumber}? ` +
+      `Their application will be marked rejected and waitlisted applicants for Room ${tenant.roomNumber} will reopen.`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    this.revokingTenantId = tenant.id;
+    this.pendingLeaseFeedback = '';
+    this.pendingLeaseError = '';
+    try {
+      await this.tenantService.deleteTenant(tenant.id);
+      this.pendingLeaseFeedback =
+        `${tenant.name}'s pending approval was revoked, their account deleted, and Room ${tenant.roomNumber} reopened for waitlisted applicants.`;
+    } catch (error) {
+      this.pendingLeaseError = error instanceof Error
+        ? error.message
+        : 'Could not revoke this pending lease. Please try again.';
+    } finally {
+      this.revokingTenantId = null;
+    }
   }
 
   renewLease(tenant: Tenant): void {

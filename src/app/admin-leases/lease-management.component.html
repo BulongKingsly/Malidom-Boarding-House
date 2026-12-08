@@ -59,23 +59,47 @@
 
     <!-- Expiring Leases -->
     <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-base font-semibold text-gray-900">Expiring Leases (≤45 days)</h2>
-        <span class="text-xs px-2 py-0.5 bg-red-50 text-red-700 rounded-full font-medium">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-base font-semibold text-gray-900">Expiring Leases (≤45 days)</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Mark non-renewing leases to post the room on the landing page ahead of move-out.</p>
+        </div>
+        <span class="text-xs px-2 py-0.5 bg-red-50 text-red-700 rounded-full font-medium shrink-0">
           {{ leaseWarnings.length }} warning(s)
         </span>
       </div>
+      <p *ngIf="nonRenewalFeedback" class="mb-3 text-xs px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+        {{ nonRenewalFeedback }}
+      </p>
+      <p *ngIf="nonRenewalError" class="mb-3 text-xs px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700">
+        {{ nonRenewalError }}
+      </p>
       <div *ngIf="leaseWarnings.length; else noExpirations" class="space-y-2">
         <div *ngFor="let tenant of leaseWarnings"
           class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-gray-50 border border-gray-100">
           <div class="min-w-0">
-            <p class="text-sm font-medium text-gray-900 break-words">{{ tenant.name }}</p>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="text-sm font-medium text-gray-900 break-words">{{ tenant.name }}</p>
+              <span *ngIf="tenant.leaseRenewalDeclined"
+                class="text-[11px] px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full font-medium">
+                Not renewing · Posted
+              </span>
+            </div>
             <p class="text-xs text-gray-500">Room {{ tenant.roomNumber }} · Ends {{ tenant.leaseEndDate }}</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             <span class="text-xs px-2 py-0.5 bg-red-50 text-red-700 rounded-full font-medium">
               {{ getDaysRemaining(tenant.leaseEndDate) }} days
             </span>
+            <button type="button"
+              (click)="toggleNonRenewalListing(tenant)"
+              [disabled]="nonRenewalBusyTenantId === tenant.id"
+              class="px-2.5 py-1 text-xs rounded-lg font-medium transition-colors disabled:opacity-50"
+              [ngClass]="tenant.leaseRenewalDeclined
+                ? 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-100'
+                : 'bg-amber-600 text-white hover:bg-amber-700'">
+              {{ tenant.leaseRenewalDeclined ? 'Undo Non-Renewal' : 'Not Renewing · Post Room' }}
+            </button>
             <button type="button" *ngIf="canRenewLease(tenant)" (click)="renewLease(tenant)"
               class="px-3 py-1 text-xs bg-red-700 text-white rounded-lg hover:bg-red-800 transition-colors">
               Renew
@@ -94,17 +118,23 @@
       <div class="pending-leases-heading">
         <div>
           <h2>Pending Leases</h2>
-          <p>Confirm the agreed lease dates and rent after the applicant interview.</p>
+          <p>Confirm the agreed lease dates and rent within the 3-day compliance window, or revoke no-show approvals to reopen the room for waitlisted applicants.</p>
         </div>
         <span>{{ pendingLeaseTenants.length }} awaiting terms</span>
       </div>
+      <p *ngIf="pendingLeaseFeedback" class="mx-4 mb-3 text-xs px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+        {{ pendingLeaseFeedback }}
+      </p>
+      <p *ngIf="pendingLeaseError" class="mx-4 mb-3 text-xs px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700">
+        {{ pendingLeaseError }}
+      </p>
       <table class="lease-table">
         <thead>
           <tr>
             <th>Tenant</th>
             <th>Room</th>
             <th>Preferred Move-in</th>
-            <th>Status</th>
+            <th>3-Day Compliance</th>
             <th>Action</th>
           </tr>
         </thead>
@@ -113,11 +143,29 @@
             <td>{{ tenant.name }}</td>
             <td>{{ tenant.roomNumber }}</td>
             <td>{{ tenant.desiredMoveInDate || 'Not specified' }}</td>
-            <td><span class="lease-status-pending">Terms pending</span></td>
             <td>
-              <button type="button" class="lease-action-primary" (click)="openLeaseEditor(tenant)">
-                Set lease
-              </button>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                [ngClass]="isPastComplianceDeadline(tenant)
+                  ? 'bg-red-100 text-red-800'
+                  : 'bg-amber-100 text-amber-800'">
+                {{ getComplianceDeadlineLabel(tenant) }}
+              </span>
+            </td>
+            <td>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" class="lease-action-primary" (click)="openLeaseEditor(tenant)">
+                  Set lease
+                </button>
+                <button type="button"
+                  (click)="revokePendingLease(tenant)"
+                  [disabled]="revokingTenantId === tenant.id"
+                  class="px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors disabled:opacity-50"
+                  [ngClass]="isPastComplianceDeadline(tenant)
+                    ? 'bg-red-700 border-red-700 text-white hover:bg-red-800'
+                    : 'bg-white border-red-200 text-red-700 hover:bg-red-50'">
+                  {{ revokingTenantId === tenant.id ? 'Revoking…' : 'Revoke (No-Show)' }}
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
@@ -152,20 +200,26 @@
           <td class="px-4 py-3 text-sm text-gray-600">{{ tenant.leaseStartDate }}</td>
           <td class="px-4 py-3 text-sm text-gray-600">{{ tenant.leaseEndDate }}</td>
           <td class="px-4 py-3">
-            <span class="text-xs px-2 py-0.5 rounded-full font-medium"
-              [class.bg-green-50]="tenant.status === 'active' && !isLeaseExpired(tenant)"
-              [class.text-green-700]="tenant.status === 'active' && !isLeaseExpired(tenant)"
-              [class.bg-red-50]="tenant.status === 'inactive'"
-              [class.text-red-700]="tenant.status === 'inactive'"
-              [class.bg-orange-50]="canRenewLease(tenant)"
-              [class.text-orange-700]="canRenewLease(tenant)"
-              [class.bg-yellow-50]="tenant.status === 'pending'"
-              [class.text-yellow-700]="tenant.status === 'pending'">
-              {{ canRenewLease(tenant) ? 'Lease expired' : (tenant.status | titlecase) }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs px-2 py-0.5 rounded-full font-medium"
+                [class.bg-green-50]="tenant.status === 'active' && !isLeaseExpired(tenant)"
+                [class.text-green-700]="tenant.status === 'active' && !isLeaseExpired(tenant)"
+                [class.bg-red-50]="tenant.status === 'inactive'"
+                [class.text-red-700]="tenant.status === 'inactive'"
+                [class.bg-orange-50]="canRenewLease(tenant)"
+                [class.text-orange-700]="canRenewLease(tenant)"
+                [class.bg-yellow-50]="tenant.status === 'pending'"
+                [class.text-yellow-700]="tenant.status === 'pending'">
+                {{ canRenewLease(tenant) ? 'Lease expired' : (tenant.status | titlecase) }}
+              </span>
+              <span *ngIf="tenant.leaseRenewalDeclined"
+                class="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800">
+                Not renewing
+              </span>
+            </div>
           </td>
           <td class="px-4 py-3">
-            <div class="flex gap-1">
+            <div class="flex flex-wrap gap-1">
               <button type="button" (click)="viewLease(tenant)"
                 class="px-2 py-1 text-xs bg-gray-50 text-gray-700 rounded hover:bg-gray-100 transition-colors">
                 View
@@ -173,6 +227,15 @@
               <button type="button" (click)="openLeaseEditor(tenant)"
                 class="px-2 py-1 text-xs bg-blue-50 text-blue-700 rounded hover:bg-blue-100 transition-colors">
                 Edit
+              </button>
+              <button type="button" *ngIf="isWithinNonRenewalWindow(tenant)"
+                (click)="toggleNonRenewalListing(tenant)"
+                [disabled]="nonRenewalBusyTenantId === tenant.id"
+                class="px-2 py-1 text-xs rounded transition-colors disabled:opacity-50"
+                [ngClass]="tenant.leaseRenewalDeclined
+                  ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'">
+                {{ tenant.leaseRenewalDeclined ? 'Undo Post' : 'Not Renewing' }}
               </button>
               <button type="button" *ngIf="canRenewLease(tenant)" (click)="renewLease(tenant)"
                 class="px-2 py-1 text-xs bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors">
@@ -206,9 +269,13 @@
       </header>
 
       <div class="room-details-body">
-        <div class="room-details-status-row">
+        <div class="room-details-status-row flex flex-wrap items-center gap-2">
           <span class="room-details-status" [class]="roomStatus(room)">
             {{ roomStatus(room) === 'vacant' ? 'Available' : (roomStatus(room) | titlecase) }}
+          </span>
+          <span *ngIf="isRoomListedUpcoming(room)"
+            class="text-xs px-2.5 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800">
+            Posted on landing page · Available by {{ room.upcomingAvailableDate }}
           </span>
         </div>
 
@@ -222,7 +289,7 @@
             <dd>{{ selectedRoomOccupantCount }} / {{ roomCapacity(room) }} occupants</dd>
           </div>
           <div>
-            <dt>Room monthly rent total</dt>
+            <dt>{{ room.roomType === 'Shared' ? 'Monthly rent per person' : 'Room monthly rent' }}</dt>
             <dd>{{ monthlyRent(room) | currency:'PHP':'₱':'1.0-0' }}</dd>
           </div>
         </dl>
@@ -281,7 +348,7 @@
           <span>Monthly rent (₱)</span>
           <input type="number" name="leaseRent" [(ngModel)]="leaseDraft.monthlyRent"
             min="0" step="0.01" required [readonly]="isPendingLease(tenant)" />
-          <small *ngIf="isPendingLease(tenant)">Automatically calculated from the room total and current occupants.</small>
+          <small *ngIf="isPendingLease(tenant)">Automatically calculated from the configured room rate.</small>
         </label>
         <label *ngIf="isPendingLease(tenant)">
           <span>Advance rent (months)</span>
@@ -290,15 +357,30 @@
           <small>Estimated advance bill: ₱{{ leaseDraft.monthlyRent * leaseDraft.advanceRentMonths | number:'1.2-2' }}.
             It is added to the rent balance and billed alongside the separate security deposit.</small>
         </label>
-        <label *ngIf="isPendingLease(tenant)">
-          <span>Security deposit (months)</span>
-          <input type="number" name="securityDepositMonths" [(ngModel)]="leaseDraft.securityDepositMonths"
-            min="0" step="1" required />
-          <small>
-            Estimated deposit: ₱{{ estimatedSecurityDepositAmount | number:'1.2-2' }}.
-            Calculated from the agreed monthly rent and billed separately. Existing account credit is applied automatically.
+        <div *ngIf="isPendingLease(tenant)" class="grid gap-1.5">
+          <span class="text-sm font-medium text-gray-800">Security deposit</span>
+          <label class="!flex !flex-row items-center gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer transition-colors"
+            [ngClass]="leaseDraft.securityDepositMonths > 0
+              ? 'border-rose-600 bg-rose-50/70 text-rose-950'
+              : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'">
+            <input type="checkbox" name="includeSecurityDeposit"
+              [checked]="leaseDraft.securityDepositMonths > 0"
+              (change)="leaseDraft.securityDepositMonths = $any($event.target).checked ? 1 : 0"
+              class="!w-4 !h-4 rounded-full accent-rose-700 shrink-0" />
+            <span class="text-sm font-medium">
+              {{ leaseDraft.securityDepositMonths > 0 ? 'Include security deposit (1 month rent)' : 'Include security deposit (unchecked = none)' }}
+            </span>
+          </label>
+          <small class="text-xs text-gray-500">
+            <ng-container *ngIf="leaseDraft.securityDepositMonths > 0; else noSecurityDepositNote">
+              Estimated deposit: ₱{{ estimatedSecurityDepositAmount | number:'1.2-2' }}.
+              Billed separately; existing account credit is applied automatically.
+            </ng-container>
+            <ng-template #noSecurityDepositNote>
+              No security deposit (₱0.00) will be billed for this lease.
+            </ng-template>
           </small>
-        </label>
+        </div>
         <p *ngIf="leaseError" class="lease-editor-error" role="alert">{{ leaseError }}</p>
         <footer>
           <button type="button" class="lease-editor-cancel"

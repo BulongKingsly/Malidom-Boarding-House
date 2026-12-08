@@ -24,6 +24,7 @@ import { TenantReport, TenantReportService } from '../tenant-report.service';
 import { CommunityNotificationService } from '../community-notification.service';
 import { compressImageFile } from '../image-compression';
 import { SessionTimeoutService } from '../session-timeout.service';
+import { UiPreferencesService } from '../ui-preferences.service';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -36,6 +37,7 @@ export class AdminDashboard implements OnInit {
   adminName = 'Administrator';
   adminInitials = 'AD';
   readonly today = new Date();
+  readonly uiPreferences = inject(UiPreferencesService);
   tenants: Tenant[] = [];
   maintenanceRequests: MaintenanceRequest[] = [];
   applications: TenantApplication[] = [];
@@ -65,10 +67,22 @@ export class AdminDashboard implements OnInit {
     description: ''
   };
   readonly roomTypeOptions: RoomType[] = ['Single', 'Shared', 'Suite'];
+  readonly roomPhotoLabelSuggestions: string[] = [
+    'Living Room',
+    'Bedroom',
+    'Bathroom / CR',
+    'Kitchen',
+    'Study Area',
+    'Dining Area',
+    'Balcony',
+    'Hallway',
+    'Exterior'
+  ];
   roomFormError = '';
-  roomPhotos: Array<{ file: File; previewUrl: string }> = [];
+  roomPhotos: Array<{ file: File; previewUrl: string; label: string }> = [];
   roomDetailsImageUrls: string[] = [];
-  roomDetailsPhotos: Array<{ file: File; previewUrl: string }> = [];
+  roomDetailsImageLabels: string[] = [];
+  roomDetailsPhotos: Array<{ file: File; previewUrl: string; label: string }> = [];
   roomDetailsNotice = '';
   isSavingRoom = false;
   roomToRemove: number | null = null;
@@ -727,6 +741,9 @@ export class AdminDashboard implements OnInit {
     this.roomDetailsImageUrls = room.imageUrls?.length
       ? [...room.imageUrls]
       : room.imageUrl ? [room.imageUrl] : [];
+    this.roomDetailsImageLabels = this.roomDetailsImageUrls.map(
+      (_, index) => room.imageLabels?.[index]?.trim() ?? ''
+    );
     this.clearRoomDetailsPhotos();
     this.roomDetailsError = '';
     this.roomDetailsNotice = '';
@@ -739,6 +756,7 @@ export class AdminDashboard implements OnInit {
     this.clearRoomDetailsPhotos();
     this.selectedRoom = null;
     this.roomDetailsImageUrls = [];
+    this.roomDetailsImageLabels = [];
     this.roomDetailsError = '';
     this.roomDetailsNotice = '';
   }
@@ -780,17 +798,24 @@ export class AdminDashboard implements OnInit {
       const uploaded = await this.uploadRoomPhotos(room.number, this.roomDetailsPhotos);
       uploadedPhotoRefs.push(...uploaded.refs);
       const updatedImageUrls = [...this.roomDetailsImageUrls, ...uploaded.urls];
+      const updatedImageLabels = [
+        ...this.roomDetailsImageUrls.map((_, index) => (this.roomDetailsImageLabels[index] ?? '').trim()),
+        ...this.roomDetailsPhotos.map((photo) => photo.label.trim())
+      ];
       await this.tenantService.updateRoomDetails(room.number, {
         ...this.roomDetailsDraft,
-        imageUrls: updatedImageUrls
+        imageUrls: updatedImageUrls,
+        imageLabels: updatedImageLabels
       });
       this.selectedRoom = {
         ...room,
         ...this.roomDetailsDraft,
         imageUrl: updatedImageUrls[0] ?? '',
-        imageUrls: updatedImageUrls
+        imageUrls: updatedImageUrls,
+        imageLabels: updatedImageLabels
       };
       this.roomDetailsImageUrls = updatedImageUrls;
+      this.roomDetailsImageLabels = updatedImageLabels;
       this.clearRoomDetailsPhotos();
       const removedUrls = originalUrls.filter((url) => !updatedImageUrls.includes(url));
       const cleanupFailed = await this.deleteRoomPhotoUrls(removedUrls);
@@ -864,7 +889,8 @@ export class AdminDashboard implements OnInit {
 
     const addedPhotos = validFiles.slice(0, slots).map((file) => ({
       file,
-      previewUrl: URL.createObjectURL(file)
+      previewUrl: URL.createObjectURL(file),
+      label: ''
     }));
     if (target === 'new') {
       this.roomPhotos = [...this.roomPhotos, ...addedPhotos];
@@ -888,6 +914,11 @@ export class AdminDashboard implements OnInit {
 
   removeRoomDetailsPhoto(index: number): void {
     this.roomDetailsImageUrls = this.roomDetailsImageUrls.filter((_, photoIndex) => photoIndex !== index);
+    this.roomDetailsImageLabels = this.roomDetailsImageLabels.filter((_, photoIndex) => photoIndex !== index);
+  }
+
+  trackByPhotoIndex(index: number): number {
+    return index;
   }
 
   removePendingRoomDetailsPhoto(index: number): void {
@@ -974,6 +1005,7 @@ export class AdminDashboard implements OnInit {
         securityDepositAmount: this.newRoom.securityDepositAmount,
         imageUrl: uploaded.urls[0],
         imageUrls: uploaded.urls,
+        imageLabels: this.roomPhotos.map((photo) => photo.label.trim()),
         description: this.newRoom.description
       });
       if (!wasAdded) {
@@ -997,7 +1029,7 @@ export class AdminDashboard implements OnInit {
 
   private async uploadRoomPhotos(
     roomNumber: number,
-    photos: Array<{ file: File; previewUrl: string }>
+    photos: Array<{ file: File; previewUrl: string; label?: string }>
   ): Promise<{ urls: string[]; refs: StorageReference[] }> {
     const storage = this.storage;
     if (photos.length && !storage) {

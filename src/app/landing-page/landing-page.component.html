@@ -45,8 +45,12 @@
           <div class="hero-actions mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <a class="primary-link" href="#available-rooms">View Rooms <span aria-hidden="true">↓</span></a>
             <a class="secondary-link" routerLink="/terms-and-conditions">Apply Now</a>
+            <a class="inline-flex items-center justify-center gap-1.5 rounded-full border border-stone-300 bg-white/90 px-4 py-2.5 text-sm font-semibold text-stone-800 transition-colors hover:border-rose-300 hover:text-rose-800"
+              routerLink="/tenant-application" [queryParams]="{ mode: 'visit' }">
+              Schedule a Visit
+            </a>
             <a class="inline-flex items-center justify-center gap-1.5 px-2 py-2 text-sm font-semibold text-rose-800 hover:text-rose-950 hover:underline sm:ml-1" routerLink="/application-status">
-              Track application <span aria-hidden="true">→</span>
+              Track status <span aria-hidden="true">→</span>
             </a>
           </div>
         </div>
@@ -159,24 +163,29 @@
         <article class="room-card flex flex-col overflow-hidden rounded-[22px] border border-stone-200 bg-white shadow-sm shadow-stone-900/[0.04] transition-all duration-200 hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-lg"
           *ngFor="let room of filteredAvailableRooms()">
           <div class="relative aspect-[16/10] bg-stone-200 overflow-hidden">
-            <ng-container *ngIf="photosForRoom(room).length > 1; else singleRoomPhoto">
-              <button class="room-gallery-open relative block h-full w-full border-0 bg-transparent p-0 cursor-pointer" type="button" (click)="openGallery(room)"
-                [attr.aria-label]="'View ' + photosForRoom(room).length + ' photos of Room ' + room.number">
-                <img class="block h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]" [src]="photosForRoom(room)[0]" [alt]="'View photos of Room ' + room.number" loading="lazy" />
-                <span class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/50 to-transparent" aria-hidden="true"></span>
-                <span class="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-stone-900/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
-                  <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                  View {{ photosForRoom(room).length }} photos
-                </span>
-              </button>
+            <ng-container *ngIf="photoItemsForRoom(room) as roomPhotos">
+              <ng-container *ngIf="roomPhotos.length; else roomPlaceholder">
+                <button class="room-gallery-open relative block h-full w-full border-0 bg-transparent p-0 cursor-pointer" type="button" (click)="openGallery(room)"
+                  [attr.aria-label]="roomPhotos.length > 1 ? ('View ' + roomPhotos.length + ' photos of Room ' + room.number) : ('View photo of Room ' + room.number + (roomPhotos[0].label ? ' - ' + roomPhotos[0].label : ''))">
+                  <img class="block h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                    [src]="roomPhotos[0].url"
+                    [alt]="roomPhotos[0].label ? ('Room ' + room.number + ' — ' + roomPhotos[0].label) : ('Interior of Room ' + room.number)"
+                    loading="lazy" />
+                  <span class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 to-transparent" aria-hidden="true"></span>
+                  <span *ngIf="roomPhotos[0].label"
+                    class="room-cover-label absolute left-3 bottom-3 max-w-[56%] truncate rounded-full bg-stone-900/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                    {{ roomPhotos[0].label }}
+                  </span>
+                  <span *ngIf="roomPhotos.length > 1"
+                    class="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-stone-900/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    View {{ roomPhotos.length }} photos
+                  </span>
+                </button>
+              </ng-container>
             </ng-container>
-            <ng-template #singleRoomPhoto>
-              <img *ngIf="photosForRoom(room).length; else roomPlaceholder"
-                class="block h-full w-full object-cover"
-                [src]="photosForRoom(room)[0]" [alt]="'Interior of Room ' + room.number" loading="lazy" />
-            </ng-template>
             <ng-template #roomPlaceholder>
               <div class="grid h-full w-full place-items-center gap-1.5 bg-gradient-to-b from-stone-100 to-stone-200 text-center text-stone-500" aria-label="Room photo not available">
                 <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -187,28 +196,40 @@
               </div>
             </ng-template>
 
-            <span class="availability-tag absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-800 backdrop-blur-sm">
+            <span *ngIf="!isUpcomingOnly(room); else upcomingBadge"
+              class="availability-tag absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-800 backdrop-blur-sm">
               <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
               Available
             </span>
+            <ng-template #upcomingBadge>
+              <span class="availability-tag upcoming-availability-tag absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/90 bg-amber-50/95 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-900 backdrop-blur-sm">
+                <span class="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>
+                Available by {{ room.upcomingAvailableDate | date:'MMM d, y' }}
+              </span>
+            </ng-template>
             <span class="room-number absolute top-3 right-3 rounded-full bg-stone-900/75 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
               ROOM {{ room.number }}
             </span>
           </div>
 
-          <div *ngIf="photosForRoom(room).length > 1" class="flex gap-2 overflow-x-auto px-4 pt-3"
-            [attr.aria-label]="photosForRoom(room).length + ' photos for Room ' + room.number">
-            <button *ngFor="let imageUrl of photosForRoom(room).slice(1, 5); let photoIndex = index"
+          <div *ngIf="photoItemsForRoom(room).length > 1" class="flex gap-2 overflow-x-auto px-4 pt-3"
+            [attr.aria-label]="photoItemsForRoom(room).length + ' photos for Room ' + room.number">
+            <button *ngFor="let photoItem of photoItemsForRoom(room).slice(1, 5); let photoIndex = index"
               type="button" (click)="openGallery(room, photoIndex + 1)"
-              class="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 p-0 cursor-pointer transition-opacity hover:opacity-85"
-              [attr.aria-label]="'View photo ' + (photoIndex + 2) + ' of Room ' + room.number">
-              <img class="block h-full w-full object-cover" [src]="imageUrl" [alt]="''" loading="lazy" />
+              class="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 p-0 cursor-pointer transition-opacity hover:opacity-85"
+              [title]="photoItem.label || ('Photo ' + (photoIndex + 2))"
+              [attr.aria-label]="'View ' + (photoItem.label || ('photo ' + (photoIndex + 2))) + ' of Room ' + room.number">
+              <img class="block h-full w-full object-cover" [src]="photoItem.url" [alt]="''" loading="lazy" />
+              <span *ngIf="photoItem.label"
+                class="room-card-thumb-label pointer-events-none absolute inset-x-0 bottom-0 truncate bg-stone-900/75 px-1 py-0.5 text-[9px] font-semibold leading-tight text-white">
+                {{ photoItem.label }}
+              </span>
             </button>
-            <button *ngIf="photosForRoom(room).length > 5" type="button"
-              class="h-11 w-14 shrink-0 rounded-lg border border-stone-200 bg-stone-100 text-xs font-bold text-stone-600 cursor-pointer hover:bg-stone-200/70"
+            <button *ngIf="photoItemsForRoom(room).length > 5" type="button"
+              class="h-12 w-16 shrink-0 rounded-lg border border-stone-200 bg-stone-100 text-xs font-bold text-stone-600 cursor-pointer hover:bg-stone-200/70"
               (click)="openGallery(room, 5)"
               [attr.aria-label]="'View remaining photos of Room ' + room.number">
-              +{{ photosForRoom(room).length - 5 }}
+              +{{ photoItemsForRoom(room).length - 5 }}
             </button>
           </div>
 
@@ -228,6 +249,17 @@
               <p class="m-0 text-sm leading-relaxed text-stone-600">
                 {{ room.description || 'A welcoming room with space to settle in and make your own.' }}
               </p>
+
+              <div *ngIf="isUpcomingOnly(room)"
+                class="upcoming-room-note rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                <strong>Upcoming availability:</strong> This room will be available by
+                <strong>{{ room.upcomingAvailableDate | date:'MMM d, y' }}</strong> when the current non-renewed lease ends.
+              </div>
+              <p *ngIf="!isUpcomingOnly(room) && hasUpcomingOpening(room)"
+                class="upcoming-room-note m-0 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900">
+                +{{ upcomingSlots(room) }} more {{ upcomingSlots(room) === 1 ? 'spot' : 'spots' }} opening by
+                <strong>{{ room.upcomingAvailableDate | date:'MMM d, y' }}</strong> (lease not renewing).
+              </p>
             </div>
 
             <div class="grid gap-3 border-t border-stone-100 pt-3">
@@ -239,13 +271,23 @@
                   </svg>
                   {{ room.currentOccupants || 0 }} currently staying
                 </span>
-                <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span *ngIf="!isUpcomingOnly(room); else upcomingSlotTag"
+                  class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                   {{ remainingSlots(room) }} {{ remainingSlots(room) === 1 ? 'spot' : 'spots' }} open
                 </span>
+                <ng-template #upcomingSlotTag>
+                  <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                    {{ upcomingSlots(room) }} {{ upcomingSlots(room) === 1 ? 'spot' : 'spots' }} by {{ room.upcomingAvailableDate | date:'MMM d' }}
+                  </span>
+                </ng-template>
               </div>
 
               <a class="apply-link w-full justify-center" routerLink="/terms-and-conditions" [queryParams]="{ room: room.number }">
-                Apply for this room <span aria-hidden="true">↗</span>
+                {{ isUpcomingOnly(room) ? 'Apply for upcoming room' : 'Apply for this room' }} <span aria-hidden="true">↗</span>
+              </a>
+              <a class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-800"
+                routerLink="/tenant-application" [queryParams]="{ mode: 'visit', room: room.number }">
+                Schedule a room visit
               </a>
             </div>
           </div>
@@ -634,27 +676,39 @@
       [attr.aria-label]="'Room ' + room.number + ' photo gallery'"
       (click)="$event.stopPropagation()">
       <header class="photo-viewer-header">
-        <div>
-          <p>Room {{ room.number }}</p>
-          <span>Photo {{ selectedPhotoIndex() + 1 }} of {{ galleryPhotos().length }}</span>
+        <div class="photo-viewer-title-group">
+          <div class="photo-viewer-title-row">
+            <p>Room {{ room.number }}</p>
+            <span *ngIf="activeGalleryPhoto()?.label as photoLabel" class="photo-viewer-label-pill">
+              {{ photoLabel }}
+            </span>
+          </div>
+          <span>Photo {{ selectedPhotoIndex() + 1 }} of {{ galleryPhotoItems().length }}</span>
         </div>
         <button type="button" class="photo-viewer-close" (click)="closeGallery()"
           aria-label="Close photo gallery" autofocus>×</button>
       </header>
       <div class="photo-viewer-stage">
-        <button type="button" class="photo-viewer-nav previous" (click)="showPreviousPhoto()"
+        <button *ngIf="galleryPhotoItems().length > 1" type="button" class="photo-viewer-nav previous" (click)="showPreviousPhoto()"
           aria-label="Previous photo">‹</button>
-        <img [src]="galleryPhotos()[selectedPhotoIndex()]"
-          [alt]="'Room ' + room.number + ' photo ' + (selectedPhotoIndex() + 1)" />
-        <button type="button" class="photo-viewer-nav next" (click)="showNextPhoto()"
+        <figure class="photo-viewer-figure">
+          <img [src]="activeGalleryPhoto()?.url"
+            [alt]="activeGalleryPhoto()?.label ? ('Room ' + room.number + ' — ' + activeGalleryPhoto()?.label) : ('Room ' + room.number + ' photo ' + (selectedPhotoIndex() + 1))" />
+          <figcaption *ngIf="activeGalleryPhoto()?.label as caption" class="photo-viewer-caption">
+            {{ caption }}
+          </figcaption>
+        </figure>
+        <button *ngIf="galleryPhotoItems().length > 1" type="button" class="photo-viewer-nav next" (click)="showNextPhoto()"
           aria-label="Next photo">›</button>
       </div>
-      <nav class="photo-viewer-thumbnails" [attr.aria-label]="'Choose a photo of Room ' + room.number">
-        <button *ngFor="let photo of galleryPhotos(); let photoIndex = index" type="button"
+      <nav *ngIf="galleryPhotoItems().length > 1" class="photo-viewer-thumbnails" [attr.aria-label]="'Choose a photo of Room ' + room.number">
+        <button *ngFor="let photoItem of galleryPhotoItems(); let photoIndex = index" type="button"
           [class.active]="photoIndex === selectedPhotoIndex()" (click)="selectPhoto(photoIndex)"
-          [attr.aria-label]="'Show photo ' + (photoIndex + 1)"
+          [title]="photoItem.label || ('Photo ' + (photoIndex + 1))"
+          [attr.aria-label]="'Show ' + (photoItem.label || ('photo ' + (photoIndex + 1)))"
           [attr.aria-current]="photoIndex === selectedPhotoIndex() ? 'true' : null">
-          <img [src]="photo" [alt]="''" />
+          <img [src]="photoItem.url" [alt]="''" />
+          <span *ngIf="photoItem.label" class="photo-thumb-label">{{ photoItem.label }}</span>
         </button>
       </nav>
     </section>

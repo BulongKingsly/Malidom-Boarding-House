@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AuthService, TenantApplication } from '../auth.service';
+import { AuthService, RoomVisitation, TenantApplication } from '../auth.service';
 
 @Component({
   selector: 'app-admin-applications',
@@ -15,17 +15,25 @@ export class AdminApplicationsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
+  activeTab: 'applications' | 'visitations' = 'applications';
   applications: TenantApplication[] = [];
+  visitations: RoomVisitation[] = [];
   sortOrder: 'newest' | 'oldest' | 'pending-first' = 'newest';
   statusMessage = '';
   statusIsError = false;
   selectedApplication: TenantApplication | null = null;
+  selectedVisitation: RoomVisitation | null = null;
   processingApplicationId: string | null = null;
+  processingVisitationId: string | null = null;
 
   decisionMode: 'approve' | 'reject' | null = null;
   decisionApplication: TenantApplication | null = null;
   decisionRemark = '';
   decisionError = '';
+
+  visitationDecisionTarget: RoomVisitation | null = null;
+  visitationDecisionAction: 'Confirmed' | 'Declined' | null = null;
+  visitationDecisionNote = '';
 
   ngOnInit(): void {
     this.authService.applications$
@@ -48,6 +56,28 @@ export class AdminApplicationsComponent implements OnInit {
           }
         }
       });
+
+    if (this.authService.visitations$) {
+      this.authService.visitations$
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((visitations) => {
+          this.visitations = visitations;
+          if (this.selectedVisitation) {
+            this.selectedVisitation = visitations.find(
+              (item) => item.id === this.selectedVisitation?.id
+            ) ?? null;
+          }
+          if (this.visitationDecisionTarget) {
+            this.visitationDecisionTarget = visitations.find(
+              (item) => item.id === this.visitationDecisionTarget?.id
+            ) ?? null;
+            if (!this.visitationDecisionTarget) {
+              this.visitationDecisionAction = null;
+              this.visitationDecisionNote = '';
+            }
+          }
+        });
+    }
   }
 
   loadApplications(): void {
@@ -73,6 +103,121 @@ export class AdminApplicationsComponent implements OnInit {
       }
       return (first.fullname ?? '').localeCompare(second.fullname ?? '');
     });
+  }
+
+  get pendingApplicationsCount(): number {
+    return this.applications.filter(
+      (app) => app.status === 'Pending' || app.status === 'Under Review'
+    ).length;
+  }
+
+  get pendingVisitationsCount(): number {
+    return this.visitations.filter((visit) => visit.status === 'Pending').length;
+  }
+
+  get sortedVisitations(): RoomVisitation[] {
+    return [...this.visitations].sort((first, second) => {
+      if (this.sortOrder === 'pending-first') {
+        const rank = (status: RoomVisitation['status']) => (status === 'Pending' ? 0 : 1);
+        const rankDiff = rank(first.status) - rank(second.status);
+        if (rankDiff !== 0) {
+          return rankDiff;
+        }
+      }
+      const firstTime = this.getSubmittedTimestamp(first.submittedAt);
+      const secondTime = this.getSubmittedTimestamp(second.submittedAt);
+      if (firstTime !== secondTime) {
+        return this.sortOrder === 'oldest'
+          ? firstTime - secondTime
+          : secondTime - firstTime;
+      }
+      return (first.fullname ?? '').localeCompare(second.fullname ?? '');
+    });
+  }
+
+  selectVisitation(visit: RoomVisitation): void {
+    this.selectedVisitation = visit;
+  }
+
+  closeVisitationDetails(): void {
+    this.selectedVisitation = null;
+  }
+
+  openVisitationDecision(visit: RoomVisitation, action: 'Confirmed' | 'Declined'): void {
+    if (this.processingVisitationId !== null) {
+      return;
+    }
+    this.selectedVisitation = null;
+    this.visitationDecisionTarget = visit;
+    this.visitationDecisionAction = action;
+    this.visitationDecisionNote = '';
+  }
+
+  closeVisitationDecision(): void {
+    if (this.processingVisitationId !== null) {
+      return;
+    }
+    this.visitationDecisionTarget = null;
+    this.visitationDecisionAction = null;
+    this.visitationDecisionNote = '';
+  }
+
+  async confirmVisitationDecision(): Promise<void> {
+    const visit = this.visitationDecisionTarget;
+    const action = this.visitationDecisionAction;
+    if (!visit || !action || this.processingVisitationId !== null) {
+      return;
+    }
+
+    this.statusMessage = '';
+    this.processingVisitationId = visit.id;
+    try {
+      const result = await this.authService.decideRoomVisitation(
+        visit.id,
+        action,
+        this.visitationDecisionNote.trim()
+      );
+      this.statusMessage = result.message;
+      this.statusIsError = !result.success;
+      this.visitationDecisionTarget = null;
+      this.visitationDecisionAction = null;
+      this.visitationDecisionNote = '';
+    } finally {
+      this.processingVisitationId = null;
+    }
+  }
+
+  async markVisitationCompleted(visit: RoomVisitation): Promise<void> {
+    if (this.processingVisitationId !== null) {
+      return;
+    }
+    this.statusMessage = '';
+    this.processingVisitationId = visit.id;
+    try {
+      const result = await this.authService.decideRoomVisitation(visit.id, 'Completed');
+      this.statusMessage = result.message;
+      this.statusIsError = !result.success;
+    } finally {
+      this.processingVisitationId = null;
+    }
+  }
+
+  async deleteVisitation(visit: RoomVisitation): Promise<void> {
+    if (this.processingVisitationId !== null) {
+      return;
+    }
+    if (!window.confirm(`Delete the room visitation request from ${visit.fullname}?`)) {
+      return;
+    }
+    this.statusMessage = '';
+    this.processingVisitationId = visit.id;
+    try {
+      const result = await this.authService.deleteRoomVisitation(visit.id);
+      this.statusMessage = result.message;
+      this.statusIsError = !result.success;
+    } finally {
+      this.processingVisitationId = null;
+    }
   }
 
   submittedAtForDisplay(value: unknown): Date | string | number | null {

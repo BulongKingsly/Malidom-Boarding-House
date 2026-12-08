@@ -34,6 +34,8 @@ describe('LandingPageComponent', () => {
             getCalculatedRent: () => 1200,
             getRoomCapacity: (room: Room) => room.roomType === 'Single' ? 1 : room.maxOccupancyCapacity ?? 4,
             isRoomAvailable: (room: Room) => room.status === 'vacant',
+            isRoomUpcomingAvailable: () => false,
+            isRoomBookableOrUpcoming: (room: Room) => room.status === 'vacant',
             calculateRoomChargeShare: (_room: Room, amount: number) => amount
           }
         }
@@ -73,6 +75,8 @@ describe('LandingPageComponent', () => {
             getCalculatedRent: () => 1200,
             getRoomCapacity: (room: Room) => room.roomType === 'Single' ? 1 : room.maxOccupancyCapacity ?? 4,
             isRoomAvailable: (room: Room) => room.status === 'vacant',
+            isRoomUpcomingAvailable: () => false,
+            isRoomBookableOrUpcoming: (room: Room) => room.status === 'vacant',
             calculateRoomChargeShare: (_room: Room, amount: number) => amount
           }
         }
@@ -102,6 +106,59 @@ describe('LandingPageComponent', () => {
     expect(page.querySelector('.photo-viewer')).toBeNull();
   });
 
+  it('displays photo labels on room cards, thumbnails, and inside the photo viewer', async () => {
+    const rooms: Room[] = [{
+      number: 204,
+      status: 'vacant',
+      roomType: 'Suite',
+      imageUrls: ['living.jpg', 'bedroom.jpg', 'bath.jpg'],
+      imageLabels: ['Living Room', 'Bedroom', 'Bathroom / CR']
+    }];
+
+    await TestBed.configureTestingModule({
+      imports: [LandingPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: TenantService,
+          useValue: {
+            rooms$: of(rooms),
+            getCalculatedRent: () => 3200,
+            getRoomCapacity: () => 4,
+            isRoomAvailable: () => true,
+            isRoomUpcomingAvailable: () => false,
+            isRoomBookableOrUpcoming: () => true,
+            calculateRoomChargeShare: (_room: Room, amount: number) => amount
+          }
+        }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(LandingPageComponent);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('.room-cover-label')?.textContent?.trim()).toBe('Living Room');
+    const cardThumbLabels = Array.from(page.querySelectorAll('.room-card-thumb-label'))
+      .map((el) => el.textContent?.trim());
+    expect(cardThumbLabels).toEqual(['Bedroom', 'Bathroom / CR']);
+
+    page.querySelector<HTMLButtonElement>('.room-gallery-open')?.click();
+    fixture.detectChanges();
+
+    let viewer = page.querySelector<HTMLElement>('.photo-viewer');
+    expect(viewer?.querySelector('.photo-viewer-label-pill')?.textContent?.trim()).toBe('Living Room');
+    expect(viewer?.querySelector('.photo-viewer-caption')?.textContent?.trim()).toBe('Living Room');
+    expect(Array.from(viewer?.querySelectorAll('.photo-thumb-label') ?? []).map((el) => el.textContent?.trim()))
+      .toEqual(['Living Room', 'Bedroom', 'Bathroom / CR']);
+
+    viewer?.querySelector<HTMLButtonElement>('.photo-viewer-nav.next')?.click();
+    fixture.detectChanges();
+    viewer = page.querySelector<HTMLElement>('.photo-viewer');
+    expect(viewer?.querySelector('.photo-viewer-label-pill')?.textContent?.trim()).toBe('Bedroom');
+    expect(viewer?.querySelector('.photo-viewer-caption')?.textContent?.trim()).toBe('Bedroom');
+  });
+
   it('renders benefits, privacy-safe testimonials, interactive commute tabs, and FAQ accordion', async () => {
     await TestBed.configureTestingModule({
       imports: [LandingPageComponent],
@@ -114,6 +171,8 @@ describe('LandingPageComponent', () => {
             getCalculatedRent: () => 1200,
             getRoomCapacity: () => 1,
             isRoomAvailable: () => false,
+            isRoomUpcomingAvailable: () => false,
+            isRoomBookableOrUpcoming: () => false,
             calculateRoomChargeShare: (_room: Room, amount: number) => amount
           }
         }
@@ -175,5 +234,46 @@ describe('LandingPageComponent', () => {
     ).map((anchor) => anchor.getAttribute('href'));
     expect(mapLinks).toContain('https://www.google.com/maps/search/?api=1&query=16.4169322%2C120.5923681');
     expect(mapLinks).toContain('https://www.google.com/maps/dir/?api=1&destination=16.4169322%2C120.5923681');
+  });
+
+  it('posts occupied rooms with a non-renewed lease ending within 45 days with an upcoming availability note', async () => {
+    const rooms: Room[] = [{
+      number: 108,
+      status: 'occupied',
+      roomType: 'Single',
+      maxOccupancyCapacity: 1,
+      currentOccupants: 1,
+      monthlyRent: 1500,
+      upcomingAvailableDate: '2026-12-30',
+      upcomingAvailableSlots: 1
+    }];
+
+    await TestBed.configureTestingModule({
+      imports: [LandingPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: TenantService,
+          useValue: {
+            rooms$: of(rooms),
+            getCalculatedRent: () => 1500,
+            getRoomCapacity: () => 1,
+            isRoomAvailable: () => false,
+            isRoomUpcomingAvailable: (room: Room) => Boolean(room.upcomingAvailableDate),
+            isRoomBookableOrUpcoming: (room: Room) => Boolean(room.upcomingAvailableDate),
+            calculateRoomChargeShare: (_room: Room, amount: number) => amount
+          }
+        }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(LandingPageComponent);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelectorAll('.room-card').length).toBe(1);
+    expect(page.querySelector('.upcoming-availability-tag')?.textContent).toContain('Available by Dec 30, 2026');
+    expect(page.querySelector('.upcoming-room-note')?.textContent).toContain('non-renewed lease ends');
+    expect(page.querySelector('.apply-link')?.textContent).toContain('Apply for upcoming room');
   });
 });

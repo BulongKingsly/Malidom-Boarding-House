@@ -18,9 +18,15 @@ describe('LeaseManagementComponent room occupancy', () => {
           getCalculatedRent: () => 1200,
           getCurrentRoomOccupants: () => 1,
           isRoomAvailable: (room: Room) => room.status === 'vacant',
+          isRoomUpcomingAvailable: (room: Room) => Boolean(room.upcomingAvailableDate),
           getRoomCapacity: (room: Room) => room.roomType === 'Single' ? 1 : room.maxOccupancyCapacity ?? 4,
           calculateRoomChargeShare: (_room: Room, amount: number) => amount,
-          saveLeaseDetails: jasmine.createSpy('saveLeaseDetails').and.resolveTo()
+          saveLeaseDetails: jasmine.createSpy('saveLeaseDetails').and.resolveTo(),
+          setLeaseNonRenewalListing: jasmine.createSpy('setLeaseNonRenewalListing').and.resolveTo(),
+          deleteTenant: jasmine.createSpy('deleteTenant').and.resolveTo({
+            message: 'Tenant deleted.',
+            authAccountDeleted: true
+          })
         }
       }]
     }).compileComponents();
@@ -279,5 +285,73 @@ describe('LeaseManagementComponent room occupancy', () => {
 
     expect(tenantService.saveLeaseDetails).not.toHaveBeenCalled();
     expect(component.leaseError).toContain('end date on or after the start date');
+  });
+
+  it('toggles non-renewal listing for leases expiring within 45 days', async () => {
+    const tenantService = TestBed.inject(TenantService);
+    const today = new Date();
+    const soon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 20);
+    const endDate = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+    const expiringTenant: Tenant = {
+      id: 'exp-1',
+      name: 'Taylor Tenant',
+      email: 'taylor@example.com',
+      phone: '',
+      roomNumber: '105',
+      leaseStartDate: '2026-01-01',
+      leaseEndDate: endDate,
+      rentAmount: 1500,
+      status: 'active',
+      balance: 0,
+      registeredDate: '2026-01-01'
+    };
+
+    expect(component.isWithinNonRenewalWindow(expiringTenant)).toBeTrue();
+    await component.toggleNonRenewalListing(expiringTenant);
+
+    expect(tenantService.setLeaseNonRenewalListing).toHaveBeenCalledOnceWith(expiringTenant, true);
+    expect(component.nonRenewalFeedback).toContain(`Room 105 is now posted on the landing page as available by ${endDate}`);
+  });
+
+  it('tracks the 3-day compliance deadline for pending leases and allows revoking no-shows', async () => {
+    const tenantService = TestBed.inject(TenantService);
+    const today = new Date();
+    const dateOffset = (days: number): string => {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    const overdueTenant: Tenant = {
+      id: 'pending-overdue',
+      name: 'No-Show Applicant',
+      email: 'noshow@example.com',
+      phone: '09170009999',
+      roomNumber: '101',
+      leaseStatus: 'pending',
+      approvedAt: `${dateOffset(-4)}T09:00:00.000Z`,
+      leaseStartDate: '',
+      leaseEndDate: '',
+      rentAmount: 1500,
+      status: 'active',
+      balance: 0,
+      registeredDate: dateOffset(-4)
+    };
+    const withinWindowTenant: Tenant = {
+      ...overdueTenant,
+      id: 'pending-fresh',
+      approvedAt: `${dateOffset(-1)}T09:00:00.000Z`,
+      registeredDate: dateOffset(-1)
+    };
+
+    expect(component.isPastComplianceDeadline(withinWindowTenant)).toBeFalse();
+    expect(component.getComplianceDeadlineLabel(withinWindowTenant)).toBe('2 days left');
+    expect(component.isPastComplianceDeadline(overdueTenant)).toBeTrue();
+    expect(component.getComplianceDeadlineLabel(overdueTenant)).toContain('Past 3-day deadline');
+
+    spyOn(window, 'confirm').and.returnValue(true);
+    await component.revokePendingLease(overdueTenant);
+
+    expect(tenantService.deleteTenant).toHaveBeenCalledOnceWith('pending-overdue');
+    expect(component.pendingLeaseFeedback).toContain('Room 101 reopened for waitlisted applicants');
   });
 });

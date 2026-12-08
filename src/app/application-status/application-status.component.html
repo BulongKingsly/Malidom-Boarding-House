@@ -29,20 +29,41 @@
         </button>
       </form>
 
-      <div *ngIf="status" class="result-card" aria-live="polite">
+      <div *ngIf="status?.status" class="result-card" aria-live="polite">
         <h3>Application summary</h3>
         <div class="status-row">
           <span class="status-label">Status</span>
-          <strong class="status-value">{{ status.status }}</strong>
+          <strong class="status-value">{{ status?.status }}</strong>
         </div>
         <div class="status-row">
           <span class="status-label">Submitted</span>
-          <strong class="status-value">{{ status.submittedAt | date:'mediumDate' }}</strong>
+          <strong class="status-value">{{ status?.submittedAt | date:'mediumDate' }}</strong>
+        </div>
+      </div>
+
+      <div *ngIf="status?.latestVisitation as visit" class="result-card" aria-live="polite">
+        <h3>Room visitation summary</h3>
+        <div class="status-row">
+          <span class="status-label">Status</span>
+          <strong class="status-value">{{ visit.status }}</strong>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Room</span>
+          <strong class="status-value">{{ visit.preferredRoom }}</strong>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Schedule</span>
+          <strong class="status-value">{{ visit.preferredVisitDate | date:'mediumDate' }} · {{ visit.preferredVisitTime }}</strong>
+        </div>
+        <div *ngIf="visit.adminNote" class="status-row">
+          <span class="status-label">Management note</span>
+          <strong class="status-value">{{ visit.adminNote }}</strong>
         </div>
       </div>
 
       <div class="account-links">
         <a routerLink="/terms-and-conditions">Apply to become a tenant</a>
+        <a routerLink="/tenant-application" [queryParams]="{ mode: 'visit' }">Schedule a room visit</a>
         <a routerLink="/">Explore available rooms</a>
       </div>
     </section>

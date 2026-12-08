@@ -1,6 +1,12 @@
 [
   {
-    "origin": ["http://localhost:4200", "https://bulongkingsly.github.io"],
+    "origin": [
+      "http://localhost:4200",
+      "http://localhost:8080",
+      "https://malidomboardinghouse.web.app",
+      "https://malidomboardinghouse.firebaseapp.com",
+      "https://bulongkingsly.github.io"
+    ],
     "method": ["GET", "HEAD", "PUT", "POST", "OPTIONS"],
     "responseHeader": ["Authorization", "Content-Type", "x-goog-resumable"],
     "maxAgeSeconds": 3600

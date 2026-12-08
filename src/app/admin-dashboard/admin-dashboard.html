@@ -21,6 +21,22 @@
     </div>
 
     <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Theme Toggle (Light / Dark) -->
+      <button type="button"
+        (click)="uiPreferences.toggleTheme()"
+        [title]="uiPreferences.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+        [attr.aria-label]="uiPreferences.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+        class="text-white/95 hover:text-white hover:bg-white/10 rounded-lg p-2 transition-colors">
+        <svg *ngIf="uiPreferences.isDark()" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+        </svg>
+        <svg *ngIf="!uiPreferences.isDark()" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+        </svg>
+      </button>
+
       <!-- Notification Bell -->
       <app-notification-bell></app-notification-bell>
 
@@ -428,17 +444,21 @@
                 </label>
 
                 <label for="add-room-rent">
-                  <span>Total monthly rent for room (₱)</span>
+                  <span>{{ newRoom.roomType === 'Shared' ? 'Monthly rent per person (₱)' : 'Total monthly rent for room (₱)' }}</span>
                   <input id="add-room-rent" [(ngModel)]="newRoom.monthlyRent" name="monthlyRent"
                     type="number" min="0" step="100" inputmode="decimal" aria-describedby="add-room-rent-help" />
-                  <small id="add-room-rent-help">Enter the agreed total. Shared rent is split among current occupants; Single rooms and Suites have one room-level charge.</small>
+                  <small id="add-room-rent-help">{{ newRoom.roomType === 'Shared'
+                    ? 'Fixed rate per person for Shared rooms. Does not change when roommates move in or out.'
+                    : 'Single rooms and Suites have one fixed room-level monthly rent.' }}</small>
                 </label>
 
                 <label for="add-room-deposit">
-                  <span>Total security deposit for room (₱)</span>
+                  <span>{{ newRoom.roomType === 'Shared' ? 'Security deposit per person (₱)' : 'Total security deposit for room (₱)' }}</span>
                   <input id="add-room-deposit" [(ngModel)]="newRoom.securityDepositAmount" name="securityDepositAmount"
                     type="number" min="0" step="100" inputmode="decimal" aria-describedby="add-room-deposit-help" />
-                  <small id="add-room-deposit-help">Shared room deposits are divided among current occupants when the lease is confirmed. Single rooms and Suites have one room-level deposit.</small>
+                  <small id="add-room-deposit-help">{{ newRoom.roomType === 'Shared'
+                    ? 'Fixed security deposit per person for Shared rooms when the lease is confirmed.'
+                    : 'Single rooms and Suites have one room-level security deposit.' }}</small>
                 </label>
 
                 <div class="room-photo-field" aria-labelledby="add-room-photos-label">
@@ -459,11 +479,22 @@
                       multiple aria-label="Choose room photos"
                       (change)="handleRoomPhotoInput($event, 'new')" />
                   </label>
+                  <datalist id="room-photo-label-suggestions">
+                    <option *ngFor="let suggestion of roomPhotoLabelSuggestions" [value]="suggestion"></option>
+                  </datalist>
                   <div *ngIf="roomPhotos.length" class="room-photo-gallery" aria-label="Selected room photos">
-                    <div *ngFor="let photo of roomPhotos; let photoIndex = index" class="room-photo-item">
-                      <img [src]="photo.previewUrl" [alt]="'Selected room photo ' + (photoIndex + 1)" />
+                    <div *ngFor="let photo of roomPhotos; let photoIndex = index; trackBy: trackByPhotoIndex" class="room-photo-item">
+                      <img [src]="photo.previewUrl" [alt]="photo.label || ('Selected room photo ' + (photoIndex + 1))" />
                       <button type="button" [attr.aria-label]="'Remove selected photo ' + (photoIndex + 1)"
                         (click)="removeNewRoomPhoto(photoIndex)">×</button>
+                      <input type="text" class="room-photo-label-input"
+                        [(ngModel)]="photo.label"
+                        [name]="'newRoomPhotoLabel-' + photoIndex"
+                        list="room-photo-label-suggestions"
+                        maxlength="40"
+                        placeholder="Label (e.g. Living Room)"
+                        [disabled]="isSavingRoom"
+                        [attr.aria-label]="'Label for selected photo ' + (photoIndex + 1)" />
                       <small [title]="photo.file.name">{{ photo.file.name }}</small>
                     </div>
                   </div>
@@ -530,19 +561,38 @@
                   <p>{{ roomDetailsImageUrls.length + roomDetailsPhotos.length }}/8 total · compressed to under 1 MB each</p>
                 </div>
 
+                <datalist id="room-details-photo-label-suggestions">
+                  <option *ngFor="let suggestion of roomPhotoLabelSuggestions" [value]="suggestion"></option>
+                </datalist>
                 <div *ngIf="roomDetailsImageUrls.length || roomDetailsPhotos.length; else noRoomPhotos" class="room-photo-gallery room-details-gallery" aria-label="Room photo gallery">
-                  <div *ngFor="let imageUrl of roomDetailsImageUrls; let photoIndex = index" class="room-photo-item room-photo-item-existing">
-                    <a [href]="imageUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open room ' + room.number + ' photo ' + (photoIndex + 1) + ' in a new tab'">
-                      <img [src]="imageUrl" [alt]="'Room ' + room.number + ' photo ' + (photoIndex + 1)" loading="lazy" />
+                  <div *ngFor="let imageUrl of roomDetailsImageUrls; let photoIndex = index; trackBy: trackByPhotoIndex" class="room-photo-item room-photo-item-existing">
+                    <a [href]="imageUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open room ' + room.number + ' ' + (roomDetailsImageLabels[photoIndex] || ('photo ' + (photoIndex + 1))) + ' in a new tab'">
+                      <img [src]="imageUrl" [alt]="'Room ' + room.number + ' ' + (roomDetailsImageLabels[photoIndex] || ('photo ' + (photoIndex + 1)))" loading="lazy" />
                     </a>
                     <button type="button" [attr.aria-label]="'Remove saved room photo ' + (photoIndex + 1)" [disabled]="isSavingRoomDetails"
                       (click)="removeRoomDetailsPhoto(photoIndex)">×</button>
-                    <small>Saved photo {{ photoIndex + 1 }}</small>
+                    <input type="text" class="room-photo-label-input"
+                      [(ngModel)]="roomDetailsImageLabels[photoIndex]"
+                      [name]="'savedRoomPhotoLabel-' + photoIndex"
+                      list="room-details-photo-label-suggestions"
+                      maxlength="40"
+                      placeholder="Label (e.g. Living Room)"
+                      [disabled]="isSavingRoomDetails"
+                      [attr.aria-label]="'Label for saved photo ' + (photoIndex + 1)" />
+                    <small>{{ roomDetailsImageLabels[photoIndex]?.trim() || ('Saved photo ' + (photoIndex + 1)) }}</small>
                   </div>
-                  <div *ngFor="let photo of roomDetailsPhotos; let photoIndex = index" class="room-photo-item room-photo-item-pending">
-                    <img [src]="photo.previewUrl" [alt]="'New room photo ' + (photoIndex + 1)" />
+                  <div *ngFor="let photo of roomDetailsPhotos; let photoIndex = index; trackBy: trackByPhotoIndex" class="room-photo-item room-photo-item-pending">
+                    <img [src]="photo.previewUrl" [alt]="photo.label || ('New room photo ' + (photoIndex + 1))" />
                     <button type="button" [attr.aria-label]="'Remove selected room photo ' + (photoIndex + 1)" [disabled]="isSavingRoomDetails"
                       (click)="removePendingRoomDetailsPhoto(photoIndex)">×</button>
+                    <input type="text" class="room-photo-label-input"
+                      [(ngModel)]="photo.label"
+                      [name]="'pendingRoomPhotoLabel-' + photoIndex"
+                      list="room-details-photo-label-suggestions"
+                      maxlength="40"
+                      placeholder="Label (e.g. Living Room)"
+                      [disabled]="isSavingRoomDetails"
+                      [attr.aria-label]="'Label for new photo ' + (photoIndex + 1)" />
                     <small [title]="photo.file.name">New: {{ photo.file.name }}</small>
                   </div>
                 </div>
@@ -593,17 +643,19 @@
                   </label>
 
                   <label [attr.for]="'edit-room-rent-' + room.number">
-                    <span>Total monthly rent for room (₱)</span>
+                    <span>{{ roomDetailsDraft.roomType === 'Shared' ? 'Monthly rent per person (₱)' : 'Total monthly rent for room (₱)' }}</span>
                     <input [id]="'edit-room-rent-' + room.number" [(ngModel)]="roomDetailsDraft.monthlyRent" name="editMonthlyRent"
                       type="number" min="0" step="100" inputmode="decimal" [disabled]="isSavingRoomDetails" />
-                    <small>Shared room rent is divided among its current occupants. Single rooms and Suites have one room-level rent.</small>
+                    <small>{{ roomDetailsDraft.roomType === 'Shared'
+                      ? 'Fixed rate per person for Shared rooms. Does not change when roommates move in or out.'
+                      : 'Single rooms and Suites have one room-level rent.' }}</small>
                   </label>
 
                   <label [attr.for]="'edit-room-deposit-' + room.number">
-                    <span>Total security deposit for room (₱)</span>
+                    <span>{{ roomDetailsDraft.roomType === 'Shared' ? 'Security deposit per person (₱)' : 'Total security deposit for room (₱)' }}</span>
                     <input [id]="'edit-room-deposit-' + room.number" [(ngModel)]="roomDetailsDraft.securityDepositAmount" name="editSecurityDeposit"
                       type="number" min="0" step="100" inputmode="decimal" [disabled]="isSavingRoomDetails" />
-                    <small>Existing tenants keep their deposit share saved in their lease.</small>
+                    <small>Existing tenants keep their deposit saved in their lease.</small>
                   </label>
 
                   <label class="room-description" [attr.for]="'edit-room-description-' + room.number">

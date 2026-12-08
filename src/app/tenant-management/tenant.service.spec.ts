@@ -49,19 +49,19 @@ describe('TenantService occupancy and billing rules', () => {
     expect(service.isRoomAvailable(room, 2)).toBeFalse();
   });
 
-  it('splits shared-room charges by current occupants and checks remaining capacity', () => {
+  it('calculates shared-room rent and deposit at a fixed per-person rate and checks remaining capacity', () => {
     const room = {
       number: 203,
       roomType: 'Shared' as const,
       status: 'occupied' as const,
       maxOccupancyCapacity: 4,
       currentOccupants: 2,
-      monthlyRent: 6000,
-      securityDepositAmount: 3000
+      monthlyRent: 2100,
+      securityDepositAmount: 2100
     };
 
-    expect(service.calculateRoomChargeShare(room, 6000)).toBe(3000);
-    expect(service.calculateRoomChargeShare(room, 3000)).toBe(1500);
+    expect(service.calculateRoomChargeShare(room, 2100, 0, 1)).toBe(2100);
+    expect(service.calculateRoomChargeShare(room, 2100, 0, 2)).toBe(4200);
     expect(service.isRoomAvailable(room, 2)).toBeTrue();
     expect(service.isRoomAvailable(room, 3)).toBeFalse();
   });
@@ -102,12 +102,12 @@ describe('TenantService occupancy and billing rules', () => {
     }).isValid).toBeFalse();
   });
 
-  it("recalculates active tenants' future rent shares when shared-room occupancy changes", async () => {
+  it("keeps active tenants' fixed per-person rent unchanged when shared-room occupancy changes", async () => {
     await service.addRoom({
       number: 204,
       roomType: 'Shared',
       maxOccupancyCapacity: 4,
-      monthlyRent: 4200
+      monthlyRent: 2100
     });
 
     service.addTenant({
@@ -118,7 +118,7 @@ describe('TenantService occupancy and billing rules', () => {
       numberOfOccupants: 1,
       leaseStartDate: '',
       leaseEndDate: '',
-      rentAmount: 4200,
+      rentAmount: 2100,
       status: 'active',
       balance: 0
     });
@@ -132,7 +132,7 @@ describe('TenantService occupancy and billing rules', () => {
       numberOfOccupants: 1,
       leaseStartDate: '',
       leaseEndDate: '',
-      rentAmount: 4200,
+      rentAmount: 2100,
       status: 'active',
       balance: 0
     });
@@ -143,7 +143,7 @@ describe('TenantService occupancy and billing rules', () => {
 
     service.updateTenant(secondTenant.id, { status: 'inactive' });
 
-    expect(service.getTenantById(firstTenant.id)?.rentAmount).toBe(4200);
+    expect(service.getTenantById(firstTenant.id)?.rentAmount).toBe(2100);
   });
 
   it('rejects room assignments that exceed the configured room capacity', () => {
@@ -341,5 +341,53 @@ describe('TenantService occupancy and billing rules', () => {
       paidAmount: 0,
       dueDate: '2099-05-01'
     })).toBe('Unpaid');
+  });
+
+  it('posts and clears upcoming availability when marking a lease ending within 45 days as non-renewing', async () => {
+    const today = new Date();
+    const formatDate = (offset: number): string => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+    const soonEndDate = formatDate(30);
+    const farEndDate = formatDate(70);
+
+    await service.addRoom({
+      number: 112,
+      roomType: 'Single',
+      maxOccupancyCapacity: 1,
+      monthlyRent: 1600
+    });
+    service.addTenant({
+      name: 'Leaving Resident',
+      email: 'leaving@example.com',
+      phone: '09170001111',
+      roomNumber: '112',
+      numberOfOccupants: 1,
+      leaseStartDate: formatDate(-300),
+      leaseEndDate: soonEndDate,
+      rentAmount: 1600,
+      status: 'active',
+      balance: 0
+    });
+    const tenant = service.getTenantsSnapshot()[0];
+    expect(service.isRoomAvailable(service.getRoomsSnapshot()[0])).toBeFalse();
+    expect(service.isRoomUpcomingAvailable(service.getRoomsSnapshot()[0])).toBeFalse();
+
+    await service.setLeaseNonRenewalListing(tenant, true);
+    const listedRoom = service.getRoomsSnapshot().find((room) => room.number === 112)!;
+    expect(listedRoom.upcomingAvailableDate).toBe(soonEndDate);
+    expect(listedRoom.upcomingAvailableSlots).toBe(1);
+    expect(service.isRoomUpcomingAvailable(listedRoom)).toBeTrue();
+    expect(service.isRoomBookableOrUpcoming(listedRoom)).toBeTrue();
+
+    await service.setLeaseNonRenewalListing(service.getTenantById(tenant.id)!, false);
+    const clearedRoom = service.getRoomsSnapshot().find((room) => room.number === 112)!;
+    expect(clearedRoom.upcomingAvailableDate).toBeUndefined();
+    expect(service.isRoomUpcomingAvailable(clearedRoom)).toBeFalse();
+
+    await expectAsync(
+      service.setLeaseNonRenewalListing({ ...tenant, leaseEndDate: farEndDate }, true)
+    ).toBeRejectedWithError(/next 45 days/);
   });
 });

@@ -787,12 +787,26 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     );
   }
 
+  get isSharedRoomMeteredSplit(): boolean {
+    return this.isUtilityBill && this.utilityType === 'electricity';
+  }
+
   get roomBillSplitPreview(): RoomBillSplitPreview[] {
     const room = this.selectedRoomBillOption;
     const totalAmount = this.isUtilityBill ? this.amount : this.chargeAmount ?? 0;
     if (!room || !Number.isFinite(totalAmount) || totalAmount <= 0) return [];
 
     const tenants = [...room.tenants].sort((first, second) => first.id.localeCompare(second.id));
+    if (!this.isSharedRoomMeteredSplit) {
+      return tenants.map((tenant) => {
+        const count = Math.max(tenant.numberOfOccupants ?? 1, 1);
+        return {
+          tenant,
+          amount: Math.round((totalAmount * count) * 100) / 100
+        };
+      });
+    }
+
     let remainingAmount = Math.round(totalAmount * 100) / 100;
     return tenants.map((tenant, index) => {
       const count = tenant.numberOfOccupants ?? 1;
@@ -1031,7 +1045,7 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
     if (!this.selectedTenant) {
       return 0;
     }
-    if (this.selectedRoomType !== 'Shared') {
+    if (this.selectedRoomType !== 'Shared' || !this.isSharedRoomMeteredSplit) {
       return this.amount;
     }
     if (this.selectedRoomOccupants < 1) {
@@ -1044,9 +1058,13 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
   }
 
   get utilityDistributionDescription(): string {
-    return this.selectedRoomType === 'Shared'
-      ? `Split across ${this.selectedRoomOccupants} current occupant(s).`
-      : 'Billed as one room-level utility amount to the selected tenant account.';
+    if (this.selectedRoomType === 'Shared' && this.isSharedRoomMeteredSplit) {
+      return `Metered electricity split across ${this.selectedRoomOccupants} current occupant(s).`;
+    }
+    if (this.selectedRoomType === 'Shared' && this.utilityType === 'water') {
+      return 'Billed directly as a fixed water amount to the selected tenant account.';
+    }
+    return 'Billed as one room-level utility amount to the selected tenant account.';
   }
 
   async generateBill(): Promise<void> {
@@ -1081,7 +1099,9 @@ export class BillingManagementComponent implements OnInit, AfterViewInit {
           ? (this.utilityType === 'water' ? 'Water' : 'Electricity')
           : this.billCategory;
         this.triggerToast(
-          `${toastLabel} bill split across ${result.billCount} tenant(s) in Room ${room.roomNumber}.`
+          this.isSharedRoomMeteredSplit
+            ? `${toastLabel} bill split across ${result.billCount} tenant(s) in Room ${room.roomNumber}.`
+            : `${toastLabel} bill generated (fixed per person) for ${result.billCount} tenant(s) in Room ${room.roomNumber}.`
         );
         if (this.isUtilityBill && this.utilityType === 'electricity') {
           this.resetAfterElectricityBill();

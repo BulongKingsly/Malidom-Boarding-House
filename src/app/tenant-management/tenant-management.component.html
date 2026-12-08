@@ -86,6 +86,7 @@
           <th>Name</th>
           <th>Email</th>
           <th>Room</th>
+          <th>Actual Move-In</th>
           <th>Lease Period</th>
           <th>Rent</th>
           <th>Balance</th>
@@ -98,6 +99,12 @@
           <td class="cell-name">{{ tenant.name }}</td>
           <td class="cell-email">{{ tenant.email }}</td>
           <td class="cell-room">{{ tenant.roomNumber }}</td>
+          <td class="cell-movein">
+            <ng-container *ngIf="getActualMoveInDate(tenant) as moveInDate; else pendingMoveIn">
+              {{ moveInDate | date: 'MMM dd, yyyy' }}
+            </ng-container>
+            <ng-template #pendingMoveIn>Pending</ng-template>
+          </td>
           <td class="cell-lease">
             <span *ngIf="tenant.leaseStatus === 'pending'; else leasePeriod">Lease terms pending</span>
             <ng-template #leasePeriod>
@@ -202,12 +209,34 @@
             <span class="info-value">{{ selectedTenant.phone }}</span>
           </div>
           <div class="info-row">
+            <span class="info-label">Home Address:</span>
+            <span class="info-value">{{ selectedTenant.address || '—' }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Emergency Contact:</span>
+            <span class="info-value">
+              <ng-container *ngIf="selectedTenant.emergencyContactName; else legacyTenantEmergency">
+                {{ selectedTenant.emergencyContactName }} ({{ selectedTenant.emergencyContactRelationship || '—' }}) · {{ selectedTenant.emergencyContactPhone || '—' }}
+              </ng-container>
+              <ng-template #legacyTenantEmergency>{{ selectedTenant.emergencyContact || 'Not set' }}</ng-template>
+            </span>
+          </div>
+          <div class="info-row">
             <span class="info-label">Room:</span>
             <span class="info-value">{{ selectedTenant.roomNumber }}</span>
           </div>
           <div class="info-row">
             <span class="info-label">Rent Amount:</span>
             <span class="info-value">₱{{ selectedTenant.rentAmount | number: '1.2-2' }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Actual Move-In Date:</span>
+            <span class="info-value">
+              <ng-container *ngIf="getActualMoveInDate(selectedTenant) as moveInDate; else modalPendingMoveIn">
+                {{ moveInDate | date: 'MMM dd, yyyy' }}
+              </ng-container>
+              <ng-template #modalPendingMoveIn>Pending confirmation</ng-template>
+            </span>
           </div>
           <div class="info-row">
             <span class="info-label">Lease Period:</span>

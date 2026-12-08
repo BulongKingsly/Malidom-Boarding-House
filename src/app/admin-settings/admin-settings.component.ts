@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Firestore, doc, updateDoc } from '@angular/fire/firestore';
 import { FirebaseError } from '@angular/fire/app';
 import { AuthService } from '../auth.service';
+import { AppFontScale, AppTheme, UiPreferencesService } from '../ui-preferences.service';
 import {
   MAX_PAYMENT_QR_IMAGE_SIZE,
   PaymentMethodId,
@@ -39,7 +40,6 @@ export class AdminSettingsComponent implements OnInit {
 
   settings = [
     { label: 'Notifications', value: 'Enabled' },
-    { label: 'Theme', value: 'Light' },
     { label: 'Auto-logout', value: '30 minutes' }
   ];
 
@@ -73,7 +73,16 @@ export class AdminSettingsComponent implements OnInit {
   adminSmsPhoneMessage = '';
   adminSmsPhoneError = false;
 
+  readonly uiPreferences = inject(UiPreferencesService);
   private readonly paymentSettingsService = inject(PaymentSettingsService);
+
+  setTheme(theme: AppTheme): void {
+    this.uiPreferences.setTheme(theme);
+  }
+
+  setFontScale(scale: AppFontScale): void {
+    this.uiPreferences.setFontScale(scale);
+  }
   private readonly authService = inject(AuthService, { optional: true });
   private readonly firestore = inject(Firestore, { optional: true });
 

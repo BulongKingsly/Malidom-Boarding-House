@@ -2,6 +2,7 @@ import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { Room, RoomType, Tenant, TenantService } from './tenant.service';
+import { EMERGENCY_CONTACT_RELATIONSHIPS } from '../auth.service';
 
 @Component({
   selector: 'app-tenant-modal',
@@ -17,6 +18,16 @@ export class TenantModalComponent {
   @Input() rooms: Room[] = [];
 
   leaseTypes = ['Temporary', 'Regular'];
+  relationshipOptions = EMERGENCY_CONTACT_RELATIONSHIPS;
+
+  limitEmergencyPhoneNumber(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = input.value.replace(/\D/g, '').slice(0, 11);
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+      this.tenantForm.get('emergencyContactPhone')?.setValue(digitsOnly);
+    }
+  }
 
   @Output() submit = new EventEmitter<void>();
   @Output() cancel = new EventEmitter<void>();

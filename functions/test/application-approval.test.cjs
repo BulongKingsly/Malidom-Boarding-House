@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const {
   selectCompetingApplicationsToReject,
   buildManualRejectionSms,
-  buildApprovalSms
+  buildApprovalSms,
+  buildStandbySms
 } = require('../lib/application-approval.js');
 
 const extractRoomNumber = (value) => {
@@ -107,16 +108,23 @@ test('manual rejection SMS includes the admin rejection reason and admin phone w
   );
 });
 
-test('approval SMS includes optional admin remark when provided and stays unchanged otherwise', () => {
+test('approval SMS includes 3-day compliance deadline and optional admin remark when provided', () => {
   const withNote = buildApprovalSms('201', 'Bring 1 valid ID on move-in day');
   assert.equal(
     withNote,
-    'Your application for Room 201 was approved. Check your email for your password setup link. Note: Bring 1 valid ID on move-in day.'
+    'Your application for Room 201 was approved. Check your email to set up your password. Please comply within 3 days or your account will be deleted. Note: Bring 1 valid ID on move-in day.'
   );
 
   const withoutNote = buildApprovalSms('201', '   ');
   assert.equal(
     withoutNote,
-    'Your application for Room 201 was approved. Please check your email for a secure password setup link.'
+    'Your application for Room 201 was approved. Check your email for your password setup link. Please comply with onboarding within 3 days or your approval will be canceled and your account deleted.'
   );
+});
+
+test('standby SMS informs waitlisted applicants about the 3-day compliance window', () => {
+  const message = buildStandbySms('101');
+  assert.match(message, /Room 101/);
+  assert.match(message, /3-day compliance window/);
+  assert.match(message, /under review/i);
 });

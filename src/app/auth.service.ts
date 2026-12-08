@@ -47,6 +47,16 @@ export interface MbHmsUser {
   phone?: string;
 }
 
+export const EMERGENCY_CONTACT_RELATIONSHIPS = [
+  'Mother',
+  'Father',
+  'Guardian',
+  'Sibling',
+  'Spouse',
+  'Relative',
+  'Other'
+] as const;
+
 export interface TenantApplication {
   id: string;
   fullname: string;
@@ -55,6 +65,11 @@ export interface TenantApplication {
   preferredRoom?: string;
   numberOfOccupants?: number;
   desiredMoveInDate: string;
+  homeAddress?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
+  emergencyContact?: string;
   notes?: string;
   smsConsent?: boolean;
   smsConsentVersion?: string;
@@ -67,9 +82,45 @@ export interface TenantApplication {
   relatedUserId?: string;
 }
 
-export interface TenantApplicationStatus {
-  status: ApplicationStatus;
+export type RoomVisitationStatus = 'Pending' | 'Confirmed' | 'Completed' | 'Declined';
+
+export const ROOM_VISIT_TIME_SLOTS = [
+  'Morning (9:00 AM - 12:00 PM)',
+  'Afternoon (1:00 PM - 5:00 PM)',
+  'Late Afternoon (5:00 PM - 6:30 PM)'
+] as const;
+
+export interface RoomVisitation {
+  id: string;
+  fullname: string;
+  email: string;
+  phone: string;
+  preferredRoom: string;
+  preferredVisitDate: string;
+  preferredVisitTime: string;
+  notes?: string;
+  smsConsent?: boolean;
+  smsConsentVersion?: string;
+  status: RoomVisitationStatus;
   submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  adminNote?: string;
+}
+
+export interface RoomVisitationStatusSummary {
+  status: RoomVisitationStatus;
+  preferredRoom: string;
+  preferredVisitDate: string;
+  preferredVisitTime: string;
+  submittedAt: string;
+  adminNote?: string;
+}
+
+export interface TenantApplicationStatus {
+  status: ApplicationStatus | null;
+  submittedAt: string | null;
+  latestVisitation?: RoomVisitationStatusSummary;
 }
 
 export interface LoginResult {
@@ -87,7 +138,9 @@ export class AuthService {
   private readonly injector = inject(Injector);
   private readonly currentUserSubject = new BehaviorSubject<MbHmsUser | null>(null);
   private readonly applicationsSubject = new BehaviorSubject<TenantApplication[]>([]);
+  private readonly visitationsSubject = new BehaviorSubject<RoomVisitation[]>([]);
   private applicationSubscription?: Subscription;
+  private visitationSubscription?: Subscription;
   private resolveAuthReady!: () => void;
   private readonly authReady = new Promise<void>((resolve) => {
     this.resolveAuthReady = resolve;
@@ -95,6 +148,7 @@ export class AuthService {
 
   readonly currentUser$: Observable<MbHmsUser | null> = this.currentUserSubject.asObservable();
   readonly applications$: Observable<TenantApplication[]> = this.applicationsSubject.asObservable();
+  readonly visitations$: Observable<RoomVisitation[]> = this.visitationsSubject.asObservable();
 
   constructor() {
     if (!this.auth || !this.firestore) {
@@ -220,6 +274,53 @@ export class AuthService {
     await sendPasswordResetEmail(this.auth, email.trim().toLowerCase());
   }
 
+  async requestPasswordResetOtp(email: string): Promise<{
+    requiresOtp: boolean;
+    fallbackEmailOnly: boolean;
+    maskedPhone: string;
+    expiresInMinutes: number;
+    message: string;
+  }> {
+    if (!this.functions) {
+      throw new Error('Firebase Functions is not configured.');
+    }
+    const requestOtp = httpsCallable<
+      { email: string },
+      {
+        requiresOtp: boolean;
+        fallbackEmailOnly: boolean;
+        maskedPhone: string;
+        expiresInMinutes: number;
+        message: string;
+      }
+    >(this.functions, 'requestPasswordResetOtp');
+    try {
+      const response = await requestOtp({ email: email.trim().toLowerCase() });
+      return response.data;
+    } catch (error) {
+      throw new Error(this.callableErrorMessage(error));
+    }
+  }
+
+  async verifyPasswordResetOtp(email: string, code: string): Promise<{ verified: boolean }> {
+    if (!this.functions) {
+      throw new Error('Firebase Functions is not configured.');
+    }
+    const verifyOtp = httpsCallable<{ email: string; code: string }, { verified: boolean }>(
+      this.functions,
+      'verifyPasswordResetOtp'
+    );
+    try {
+      const response = await verifyOtp({
+        email: email.trim().toLowerCase(),
+        code: code.replace(/\D/g, '').trim()
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(this.callableErrorMessage(error));
+    }
+  }
+
   async verifyPasswordResetCode(oobCode: string): Promise<string> {
     if (!this.auth) {
       throw new Error('Firebase Authentication is not configured.');
@@ -253,6 +354,10 @@ export class AuthService {
     preferredRoom?: string;
     numberOfOccupants?: number;
     desiredMoveInDate: string;
+    homeAddress?: string;
+    emergencyContactName?: string;
+    emergencyContactRelationship?: string;
+    emergencyContactPhone?: string;
     notes?: string;
     smsConsent: boolean;
     smsConsentVersion?: 'tenant-alerts-v1';
@@ -261,8 +366,16 @@ export class AuthService {
     const email = input.email.trim().toLowerCase();
     const phone = input.phone.trim();
     const desiredMoveInDate = input.desiredMoveInDate.trim();
-    if (!fullname || !email || !phone || !desiredMoveInDate || !this.isValidEmail(email)) {
-      return { success: false, message: 'Please complete all required fields with valid information.' };
+    const homeAddress = input.homeAddress?.trim() ?? '';
+    const emergencyContactName = input.emergencyContactName?.trim() ?? '';
+    const emergencyContactRelationship = input.emergencyContactRelationship?.trim() ?? '';
+    const emergencyContactPhone = input.emergencyContactPhone?.trim() ?? '';
+    if (!fullname || !email || !phone || !desiredMoveInDate || !this.isValidEmail(email) ||
+        !emergencyContactName || !emergencyContactRelationship || !/^\d{11}$/.test(emergencyContactPhone)) {
+      return {
+        success: false,
+        message: 'Please complete all required fields, including emergency contact name, relationship, and 11-digit contact number.'
+      };
     }
     if (!this.functions) {
       return { success: false, message: 'Firebase Functions is not configured.' };
@@ -279,7 +392,11 @@ export class AuthService {
         fullname,
         email,
         phone,
-        desiredMoveInDate
+        desiredMoveInDate,
+        ...(homeAddress ? { homeAddress } : {}),
+        emergencyContactName,
+        emergencyContactRelationship,
+        emergencyContactPhone
       });
       return {
         success: true,
@@ -288,6 +405,108 @@ export class AuthService {
       };
     } catch (error) {
       console.error('Tenant application submission failed:', error);
+      return { success: false, message: this.callableErrorMessage(error) };
+    }
+  }
+
+  async submitRoomVisitation(input: {
+    fullname: string;
+    email: string;
+    phone: string;
+    preferredRoom: string;
+    preferredVisitDate: string;
+    preferredVisitTime: string;
+    notes?: string;
+    smsConsent: boolean;
+    smsConsentVersion?: 'tenant-alerts-v1';
+  }): Promise<{ success: boolean; message: string; visitation?: RoomVisitation }> {
+    const fullname = input.fullname.trim();
+    const email = input.email.trim().toLowerCase();
+    const phone = input.phone.trim();
+    const preferredRoom = input.preferredRoom.trim();
+    const preferredVisitDate = input.preferredVisitDate.trim();
+    const preferredVisitTime = input.preferredVisitTime.trim();
+    if (!fullname || !email || !phone || !preferredRoom || !preferredVisitDate || !preferredVisitTime ||
+        !this.isValidEmail(email)) {
+      return { success: false, message: 'Please complete all required room visitation fields.' };
+    }
+    if (!this.functions) {
+      return { success: false, message: 'Firebase Functions is not configured.' };
+    }
+
+    try {
+      const submit = httpsCallable<typeof input, RoomVisitation>(
+        this.functions,
+        'submitRoomVisitation'
+      );
+      const response = await submit({
+        ...input,
+        ...(input.smsConsent ? { smsConsentVersion: 'tenant-alerts-v1' } : {}),
+        fullname,
+        email,
+        phone,
+        preferredRoom,
+        preferredVisitDate,
+        preferredVisitTime
+      });
+      return {
+        success: true,
+        message: 'Your room visitation request has been submitted! We will confirm your visit shortly.',
+        visitation: response.data
+      };
+    } catch (error) {
+      console.error('Room visitation submission failed:', error);
+      return { success: false, message: this.callableErrorMessage(error) };
+    }
+  }
+
+  async decideRoomVisitation(
+    visitationId: string,
+    status: Exclude<RoomVisitationStatus, 'Pending'>,
+    adminNote?: string
+  ): Promise<{ success: boolean; message: string; smsStatus: string }> {
+    if (!this.functions) {
+      return { success: false, message: 'Firebase Functions is not configured.', smsStatus: 'provider-error' };
+    }
+    try {
+      const decide = httpsCallable<
+        { visitationId: string; status: Exclude<RoomVisitationStatus, 'Pending'>; adminNote?: string },
+        { message: string; smsQueued: boolean; smsStatus: string }
+      >(this.functions, 'decideRoomVisitation');
+      const trimmedNote = adminNote?.trim() ?? '';
+      const response = await decide({
+        visitationId,
+        status,
+        ...(trimmedNote ? { adminNote: trimmedNote } : {})
+      });
+      return {
+        success: true,
+        message: response.data.message,
+        smsStatus: response.data.smsStatus
+      };
+    } catch (error) {
+      console.error('Room visitation decision failed:', error);
+      return {
+        success: false,
+        message: this.callableErrorMessage(error),
+        smsStatus: 'provider-error'
+      };
+    }
+  }
+
+  async deleteRoomVisitation(visitationId: string): Promise<{ success: boolean; message: string }> {
+    if (!this.functions) {
+      return { success: false, message: 'Firebase Functions is not configured.' };
+    }
+    try {
+      const remove = httpsCallable<{ visitationId: string }, { message: string }>(
+        this.functions,
+        'deleteRoomVisitation'
+      );
+      const response = await remove({ visitationId });
+      return { success: true, message: response.data.message };
+    } catch (error) {
+      console.error('Room visitation deletion failed:', error);
       return { success: false, message: this.callableErrorMessage(error) };
     }
   }
@@ -720,6 +939,7 @@ export class AuthService {
       return;
     }
     this.applicationSubscription?.unsubscribe();
+    this.visitationSubscription?.unsubscribe();
     const applications$ = runInInjectionContext(this.injector, () =>
       collectionData(collection(firestore, 'applications'), { idField: 'id' })
     );
@@ -727,12 +947,22 @@ export class AuthService {
       next: (applications) => this.applicationsSubject.next(applications as TenantApplication[]),
       error: (error) => console.error('Tenant applications could not be loaded:', error)
     });
+    const visitations$ = runInInjectionContext(this.injector, () =>
+      collectionData(collection(firestore, 'roomVisitations'), { idField: 'id' })
+    );
+    this.visitationSubscription = visitations$.subscribe({
+      next: (visitations) => this.visitationsSubject.next(visitations as RoomVisitation[]),
+      error: (error) => console.error('Room visitations could not be loaded:', error)
+    });
   }
 
   private clearApplicationSubscription(): void {
     this.applicationSubscription?.unsubscribe();
     this.applicationSubscription = undefined;
     this.applicationsSubject.next([]);
+    this.visitationSubscription?.unsubscribe();
+    this.visitationSubscription = undefined;
+    this.visitationsSubject.next([]);
   }
 
   private accountStatusMessage(status: AccountStatus): string {

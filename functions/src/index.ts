@@ -33,8 +33,29 @@ import {
   updateCommunityReactionCounts
 } from './community-notifications.js';
 import type { CommunityNotificationReactionCounts } from './community-notifications.js';
-import { splitAmountByOccupants } from './room-billing.js';
-import { buildApprovalSms, buildManualRejectionSms, selectCompetingApplicationsToReject } from './application-approval.js';
+import {
+  calculateFixedSharedRoomCharge,
+  computeSharedRoomBillShares,
+  isWithinUpcomingAvailabilityWindow,
+  splitAmountByOccupants
+} from './room-billing.js';
+import {
+  buildApprovalSms,
+  buildManualRejectionSms,
+  buildStandbySms,
+  selectCompetingApplicationsToReject
+} from './application-approval.js';
+import {
+  buildPasswordResetOtpSms,
+  generateNumericOtp,
+  generateOtpSalt,
+  hashOtpCode,
+  maskPhoneNumber,
+  PASSWORD_RESET_OTP_MAX_ATTEMPTS,
+  PASSWORD_RESET_OTP_RESEND_COOLDOWN_MS,
+  PASSWORD_RESET_OTP_TTL_MS,
+  verifyOtpHash
+} from './password-reset-mfa.js';
 import { computeBillEdit } from './bill-edit.js';
 import {
   balanceAfterExternalBillPayment,
@@ -72,6 +93,10 @@ interface ApplicationInput {
   preferredRoom?: string;
   numberOfOccupants?: number;
   desiredMoveInDate: string;
+  homeAddress?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
   notes?: string;
   smsConsent: boolean;
   smsConsentVersion?: string;
@@ -1149,11 +1174,28 @@ export const submitTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
   const phone = input.phone?.trim() ?? '';
   const desiredMoveInDate = input.desiredMoveInDate?.trim() ?? '';
   const numberOfOccupants = Number(input.numberOfOccupants ?? 1);
+  const homeAddress = typeof input.homeAddress === 'string' ? input.homeAddress.trim() : '';
+  const emergencyContactName = typeof input.emergencyContactName === 'string'
+    ? input.emergencyContactName.trim()
+    : '';
+  const emergencyContactRelationship = typeof input.emergencyContactRelationship === 'string'
+    ? input.emergencyContactRelationship.trim()
+    : '';
+  const emergencyContactPhone = typeof input.emergencyContactPhone === 'string'
+    ? input.emergencyContactPhone.trim()
+    : '';
 
   if (!fullname || fullname.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !phone || phone.length > 40 || !isValidDateString(desiredMoveInDate) ||
-      !Number.isInteger(numberOfOccupants) || numberOfOccupants < 1 || numberOfOccupants > 20) {
-    throw new HttpsError('invalid-argument', 'Enter valid information in all required fields.');
+      !Number.isInteger(numberOfOccupants) || numberOfOccupants < 1 || numberOfOccupants > 20 ||
+      homeAddress.length > 250 ||
+      emergencyContactName.length < 2 || emergencyContactName.length > 120 ||
+      emergencyContactRelationship.length < 2 || emergencyContactRelationship.length > 60 ||
+      !/^\d{11}$/.test(emergencyContactPhone)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Enter valid information in all required fields, including emergency contact name, relationship, and 11-digit contact number.'
+    );
   }
   const requestedRoomNumber = getRoomNumber(input.preferredRoom);
   if (!requestedRoomNumber) {
@@ -1177,12 +1219,41 @@ export const submitTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
   const defaultCapacity = requestedRoomType === 'Shared' || requestedRoomType === 'Suite' ? 4 : 1;
   const maxOccupancy = Number(requestedRoomData.maxOccupancyCapacity ?? defaultCapacity);
   const capacity = requestedRoomType === 'Single' ? 1 : maxOccupancy;
-  if (!Number.isInteger(capacity) || capacity < 1 ||
-      currentlyAssigned + numberOfOccupants > capacity ||
-      (requestedRoomType === 'Single' && numberOfOccupants !== 1) ||
-      (requestedRoomType !== 'Shared' &&
-        (currentlyAssigned > 0 || requestedRoomData.status !== 'vacant'))) {
-    throw new HttpsError('failed-precondition', 'The selected room does not have enough available capacity.');
+  const immediateFit =
+    Number.isInteger(capacity) &&
+    capacity >= 1 &&
+    currentlyAssigned + numberOfOccupants <= capacity &&
+    (requestedRoomType !== 'Single' || numberOfOccupants === 1) &&
+    (requestedRoomType === 'Shared' ||
+      (currentlyAssigned === 0 && requestedRoomData.status === 'vacant'));
+  if (!immediateFit) {
+    const upcomingDate = typeof requestedRoomData.upcomingAvailableDate === 'string'
+      ? requestedRoomData.upcomingAvailableDate.trim()
+      : '';
+    const upcomingSlots = Number(requestedRoomData.upcomingAvailableSlots ?? 0);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const hasActiveUpcomingWindow =
+      isWithinUpcomingAvailabilityWindow(upcomingDate, todayIso) &&
+      Number.isInteger(upcomingSlots) &&
+      upcomingSlots >= 1;
+    const upcomingCapacity = requestedRoomType === 'Shared'
+      ? Math.min(capacity, Math.max(capacity - currentlyAssigned, 0) + upcomingSlots)
+      : capacity;
+    const upcomingFit =
+      hasActiveUpcomingWindow &&
+      Number.isInteger(capacity) &&
+      capacity >= 1 &&
+      numberOfOccupants <= upcomingCapacity &&
+      (requestedRoomType !== 'Single' || numberOfOccupants === 1);
+    if (!upcomingFit) {
+      throw new HttpsError('failed-precondition', 'The selected room does not have enough available capacity.');
+    }
+    if (desiredMoveInDate < upcomingDate) {
+      throw new HttpsError(
+        'failed-precondition',
+        `This room will only be available starting ${upcomingDate}. Choose a move-in date on or after ${upcomingDate}.`
+      );
+    }
   }
 
   const existingUser = await getAuth().getUserByEmail(email).catch((error: { code?: string }) => {
@@ -1204,6 +1275,8 @@ export const submitTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
     throw new HttpsError('already-exists', 'An application for this email is already active or pending review.');
   }
 
+  const formattedEmergencyContact =
+    `${emergencyContactName} (${emergencyContactRelationship}) - ${emergencyContactPhone}`;
   const application = {
     fullname,
     email,
@@ -1211,6 +1284,11 @@ export const submitTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
     preferredRoom: input.preferredRoom?.trim() ?? '',
     numberOfOccupants,
     desiredMoveInDate,
+    ...(homeAddress ? { homeAddress } : {}),
+    emergencyContactName,
+    emergencyContactRelationship,
+    emergencyContactPhone,
+    emergencyContact: formattedEmergencyContact,
     notes: input.notes?.trim() ?? '',
     smsConsent: input.smsConsent === true,
     ...(input.smsConsent === true && input.smsConsentVersion === 'tenant-alerts-v1'
@@ -1247,25 +1325,232 @@ export const submitTenantApplication = onCall({ secrets: [semaphoreApiKey] }, as
   return { id: applicationRef.id, ...application };
 });
 
+const ALLOWED_VISIT_TIME_SLOTS = new Set([
+  'Morning (9:00 AM - 12:00 PM)',
+  'Afternoon (1:00 PM - 5:00 PM)',
+  'Late Afternoon (5:00 PM - 6:30 PM)'
+]);
+
+export const submitRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+  const input = (request.data ?? {}) as Record<string, unknown>;
+  const fullname = typeof input.fullname === 'string' ? input.fullname.trim() : '';
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+  const preferredVisitDate = typeof input.preferredVisitDate === 'string'
+    ? input.preferredVisitDate.trim()
+    : '';
+  const preferredVisitTime = typeof input.preferredVisitTime === 'string'
+    ? input.preferredVisitTime.trim()
+    : '';
+  const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
+
+  if (!fullname || fullname.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !phone || phone.length > 40 ||
+      !isValidDateString(preferredVisitDate) ||
+      !ALLOWED_VISIT_TIME_SLOTS.has(preferredVisitTime) ||
+      notes.length > 1000) {
+    throw new HttpsError('invalid-argument', 'Enter valid information in all required visitation fields.');
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (preferredVisitDate < todayIso) {
+    throw new HttpsError('invalid-argument', 'Choose a preferred visit date that is today or later.');
+  }
+
+  const requestedRoomNumber = getRoomNumber(
+    typeof input.preferredRoom === 'string' ? input.preferredRoom : undefined
+  );
+  if (!requestedRoomNumber) {
+    throw new HttpsError('invalid-argument', 'Choose a valid room to visit.');
+  }
+  const requestedRoom = await db.collection('rooms').doc(requestedRoomNumber).get();
+  if (!requestedRoom.exists || requestedRoom.get('status') === 'maintenance') {
+    throw new HttpsError('failed-precondition', 'The selected room is not available for visitation.');
+  }
+
+  const normalizedRoom = `Room ${requestedRoomNumber}`;
+  const existingVisits = await db.collection('roomVisitations')
+    .where('email', '==', email)
+    .get();
+  const duplicateVisit = existingVisits.docs.some((docSnapshot) => {
+    const data = docSnapshot.data();
+    return (data.status === 'Pending' || data.status === 'Confirmed') &&
+      data.preferredRoom === normalizedRoom &&
+      data.preferredVisitDate === preferredVisitDate;
+  });
+  if (duplicateVisit) {
+    throw new HttpsError(
+      'already-exists',
+      'You already have a pending or confirmed room visit for this room on that date.'
+    );
+  }
+
+  const visitation = {
+    fullname,
+    email,
+    phone,
+    preferredRoom: normalizedRoom,
+    preferredVisitDate,
+    preferredVisitTime,
+    notes,
+    smsConsent: input.smsConsent === true,
+    ...(input.smsConsent === true && input.smsConsentVersion === 'tenant-alerts-v1'
+      ? { smsConsentVersion: 'tenant-alerts-v1' }
+      : {}),
+    status: 'Pending',
+    submittedAt: new Date().toISOString()
+  };
+
+  const visitationRef = db.collection('roomVisitations').doc();
+  const notificationRef = db.collection('notifications').doc();
+  const batch = db.batch();
+  batch.set(visitationRef, visitation);
+  batch.set(notificationRef, {
+    recipient: 'admin',
+    title: 'New room visitation request',
+    message: `${fullname} requested to visit ${normalizedRoom} on ${preferredVisitDate} (${preferredVisitTime}).`,
+    type: 'applications',
+    read: false,
+    createdAt: visitation.submittedAt,
+    link: '/admin/applications'
+  });
+  await batch.commit();
+
+  try {
+    await sendAdminSmsAlert(
+      `room-visitation-submitted:${visitationRef.id}`,
+      `New room visit request from ${fullname} for ${normalizedRoom} on ${preferredVisitDate} (${preferredVisitTime}). Review it in the Malidom admin portal.`
+    );
+  } catch (error) {
+    logger.error('Admin SMS alert could not be sent for a new room visitation.', {
+      visitationId: visitationRef.id,
+      error
+    });
+  }
+
+  return { id: visitationRef.id, ...visitation };
+});
+
+export const decideRoomVisitation = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+  await requireAdministrator(request.auth?.uid);
+  const visitationId = typeof request.data?.visitationId === 'string'
+    ? request.data.visitationId.trim()
+    : '';
+  const status = request.data?.status;
+  const adminNote = typeof request.data?.adminNote === 'string'
+    ? request.data.adminNote.trim()
+    : '';
+
+  if (!visitationId) {
+    throw new HttpsError('invalid-argument', 'A room visitation ID is required.');
+  }
+  if (status !== 'Confirmed' && status !== 'Completed' && status !== 'Declined') {
+    throw new HttpsError('invalid-argument', 'Choose Confirmed, Completed, or Declined.');
+  }
+  if (adminNote.length > 1000) {
+    throw new HttpsError('invalid-argument', 'The note must be 1000 characters or fewer.');
+  }
+
+  const visitationRef = db.collection('roomVisitations').doc(visitationId);
+  const visitData = await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(visitationRef);
+    if (!snapshot.exists) {
+      throw new HttpsError('not-found', 'Room visitation request not found.');
+    }
+    const current = snapshot.data()!;
+    transaction.update(visitationRef, {
+      status,
+      ...(adminNote ? { adminNote } : {}),
+      reviewedAt: new Date().toISOString(),
+      reviewedBy: request.auth?.uid
+    });
+    return {
+      smsConsent: current.smsConsent === true,
+      phone: current.phone,
+      preferredRoom: String(current.preferredRoom ?? 'the room'),
+      preferredVisitDate: String(current.preferredVisitDate ?? ''),
+      preferredVisitTime: String(current.preferredVisitTime ?? '')
+    };
+  });
+
+  let smsResult: SmsResult = { status: 'not-consented' };
+  if (visitData.smsConsent && (status === 'Confirmed' || status === 'Declined')) {
+    const noteSuffix = adminNote ? ` Note: ${adminNote}` : '';
+    const smsText = status === 'Confirmed'
+      ? `Malidom Boarding House: Your room visit for ${visitData.preferredRoom} on ${visitData.preferredVisitDate} (${visitData.preferredVisitTime}) is CONFIRMED.${noteSuffix}`
+      : `Malidom Boarding House: Your room visit request for ${visitData.preferredRoom} on ${visitData.preferredVisitDate} could not be accommodated.${noteSuffix}`;
+    smsResult = await sendSemaphoreSms(visitData.phone, smsText);
+  }
+
+  const actionLabel = status === 'Confirmed'
+    ? 'Room visitation confirmed.'
+    : status === 'Completed'
+      ? 'Room visitation marked as completed.'
+      : 'Room visitation declined.';
+  return {
+    message: status === 'Completed'
+      ? actionLabel
+      : `${actionLabel} ${getSmsStatusMessage(smsResult.status)}`,
+    smsQueued: smsResult.status === 'queued',
+    smsStatus: smsResult.status
+  };
+});
+
+export const deleteRoomVisitation = onCall(async (request) => {
+  await requireAdministrator(request.auth?.uid);
+  const visitationId = typeof request.data?.visitationId === 'string'
+    ? request.data.visitationId.trim()
+    : '';
+  if (!visitationId) {
+    throw new HttpsError('invalid-argument', 'A room visitation ID is required.');
+  }
+  const visitationRef = db.collection('roomVisitations').doc(visitationId);
+  const snapshot = await visitationRef.get();
+  if (!snapshot.exists) {
+    throw new HttpsError('not-found', 'Room visitation request not found.');
+  }
+  await visitationRef.delete();
+  return { message: 'Room visitation request deleted.' };
+});
+
 export const checkTenantApplicationStatus = onCall(async (request) => {
   const email = typeof request.data?.email === 'string' ? request.data.email.trim().toLowerCase() : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new HttpsError('invalid-argument', 'Enter a valid email address.');
   }
-  const applications = await db.collection('applications')
-    .where('email', '==', email)
-    .get();
+  const [applications, visitations] = await Promise.all([
+    db.collection('applications').where('email', '==', email).get(),
+    db.collection('roomVisitations').where('email', '==', email).get()
+  ]);
   const latest = applications.docs
     .sort((first, second) =>
       String(second.get('submittedAt') ?? '').localeCompare(String(first.get('submittedAt') ?? ''))
     )[0];
-  if (!latest) {
+  const latestVisit = visitations.docs
+    .sort((first, second) =>
+      String(second.get('submittedAt') ?? '').localeCompare(String(first.get('submittedAt') ?? ''))
+    )[0];
+  if (!latest && !latestVisit) {
     return null;
   }
-  const data = latest.data();
+  const appData = latest?.data();
+  const visitData = latestVisit?.data();
   return {
-    status: data.status,
-    submittedAt: data.submittedAt
+    status: appData?.status ?? null,
+    submittedAt: appData?.submittedAt ?? null,
+    ...(visitData
+      ? {
+          latestVisitation: {
+            status: visitData.status,
+            preferredRoom: visitData.preferredRoom ?? '',
+            preferredVisitDate: visitData.preferredVisitDate ?? '',
+            preferredVisitTime: visitData.preferredVisitTime ?? '',
+            submittedAt: visitData.submittedAt ?? '',
+            ...(visitData.adminNote ? { adminNote: visitData.adminNote } : {})
+          }
+        }
+      : {})
   };
 });
 
@@ -1371,17 +1656,46 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
           ? total
           : total + Number(tenant.get('numberOfOccupants') ?? 1), 0);
       const projectedOccupants = currentOccupants + occupants;
-      if (occupants > capacity || projectedOccupants > capacity ||
-          (actualRoomType === 'Single' && occupants !== 1) ||
-          (actualRoomType !== 'Shared' &&
-            (currentRoomData.status !== 'vacant' || currentOccupants > 0))) {
+      const immediateCapacityOk =
+        occupants <= capacity &&
+        projectedOccupants <= capacity &&
+        (actualRoomType !== 'Single' || occupants === 1) &&
+        (actualRoomType === 'Shared' || (currentRoomData.status === 'vacant' && currentOccupants === 0));
+
+      const todayIso = now.slice(0, 10);
+      const upcomingDate = typeof currentRoomData.upcomingAvailableDate === 'string'
+        ? currentRoomData.upcomingAvailableDate.trim()
+        : '';
+      const upcomingSlots = Number(currentRoomData.upcomingAvailableSlots ?? 0);
+      const departingOccupants = currentRoomTenants.docs.reduce((total, tenant) => {
+        if (tenant.get('status') === 'inactive' || tenant.get('leaseRenewalDeclined') !== true) {
+          return total;
+        }
+        const endDate = typeof tenant.get('leaseEndDate') === 'string' ? tenant.get('leaseEndDate') : '';
+        return isWithinUpcomingAvailabilityWindow(endDate, todayIso)
+          ? total + Number(tenant.get('numberOfOccupants') ?? 1)
+          : total;
+      }, 0);
+      const postTurnoverOccupants = Math.max(currentOccupants - departingOccupants, 0) + occupants;
+      const upcomingCapacityOk =
+        !immediateCapacityOk &&
+        isWithinUpcomingAvailabilityWindow(upcomingDate, todayIso) &&
+        Number.isInteger(upcomingSlots) &&
+        upcomingSlots >= occupants &&
+        occupants <= capacity &&
+        postTurnoverOccupants <= capacity &&
+        (actualRoomType !== 'Single' || occupants === 1);
+
+      if (!immediateCapacityOk && !upcomingCapacityOk) {
         throw new HttpsError(
           'failed-precondition',
           `Room ${roomNumber} cannot accommodate ${occupants} additional occupant(s). ${Math.max(capacity - currentOccupants, 0)} slot(s) remain.`
         );
       }
 
-      const remainingSlots = Math.max(capacity - projectedOccupants, 0);
+      const remainingSlots = immediateCapacityOk
+        ? Math.max(capacity - projectedOccupants, 0)
+        : Math.max(capacity - postTurnoverOccupants, 0);
       const competingRejections = selectCompetingApplicationsToReject(
         pendingApplications.docs.map((docSnap) => ({
           id: docSnap.id,
@@ -1403,26 +1717,15 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
       const roomRent = Number(
         currentRoomData.monthlyRent ?? defaultRent[actualRoomType] ?? 1200
       );
-      const rentAmount = actualRoomType === 'Shared'
-        ? Math.round((roomRent * occupants / projectedOccupants) * 100) / 100
-        : roomRent;
-      const tenantSecurityDeposit = actualRoomType === 'Shared'
-        ? Math.round((securityDepositAmount * occupants / projectedOccupants) * 100) / 100
-        : securityDepositAmount;
       if (!Number.isFinite(roomRent) || roomRent < 0) {
         throw new HttpsError('failed-precondition', `Room ${roomNumber} has an invalid monthly rent.`);
       }
-      if (actualRoomType === 'Shared') {
-        for (const existingTenant of currentRoomTenants.docs) {
-          if (existingTenant.get('status') === 'inactive') {
-            continue;
-          }
-          const existingOccupants = Number(existingTenant.get('numberOfOccupants') ?? 1);
-          transaction.update(existingTenant.ref, {
-            rentAmount: Math.round((roomRent * existingOccupants / projectedOccupants) * 100) / 100
-          });
-        }
-      }
+      const rentAmount = actualRoomType === 'Shared'
+        ? calculateFixedSharedRoomCharge(roomRent, occupants)
+        : roomRent;
+      const tenantSecurityDeposit = actualRoomType === 'Shared'
+        ? calculateFixedSharedRoomCharge(securityDepositAmount, occupants)
+        : securityDepositAmount;
       transaction.set(db.collection('users').doc(authUser.uid), profile);
       transaction.set(db.collection('tenants').doc(authUser.uid), {
         id: authUser.uid,
@@ -1438,13 +1741,26 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
             smsConsentUpdatedAt: application.submittedAt
           }
           : {}),
-        address: `Room ${roomNumber}, Malidom Boarding House`,
-        emergencyContact: '',
+        address: typeof application.homeAddress === 'string' ? application.homeAddress.trim() : '',
+        emergencyContact: typeof application.emergencyContact === 'string'
+          ? application.emergencyContact
+          : '',
+        emergencyContactName: typeof application.emergencyContactName === 'string'
+          ? application.emergencyContactName
+          : '',
+        emergencyContactRelationship: typeof application.emergencyContactRelationship === 'string'
+          ? application.emergencyContactRelationship
+          : '',
+        emergencyContactPhone: typeof application.emergencyContactPhone === 'string'
+          ? application.emergencyContactPhone
+          : '',
         roomNumber,
         roomType: actualRoomType,
         numberOfOccupants: occupants,
         maxOccupancyCapacity: capacity,
         leaseStatus: 'pending',
+        approvedAt: now,
+        approvedApplicationId: applicationId,
         securityDepositAmount: tenantSecurityDeposit,
         desiredMoveInDate: moveInDate,
         leaseStartDate: '',
@@ -1461,11 +1777,22 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
         reviewNote: typeof request.data?.adminNote === 'string' ? request.data.adminNote.trim() : '',
         relatedUserId: authUser.uid
       });
-      transaction.update(roomRef, {
+      const roomUpdatePayload: Record<string, unknown> = {
         status: 'occupied',
-        currentOccupants: projectedOccupants,
+        currentOccupants: immediateCapacityOk ? projectedOccupants : currentOccupants,
         roomType: actualRoomType
-      });
+      };
+      if (upcomingCapacityOk) {
+        const remainingUpcomingSlots = upcomingSlots - occupants;
+        if (remainingUpcomingSlots > 0) {
+          roomUpdatePayload['upcomingAvailableSlots'] = remainingUpcomingSlots;
+        } else {
+          roomUpdatePayload['upcomingAvailableDate'] = FieldValue.delete();
+          roomUpdatePayload['upcomingAvailableSlots'] = FieldValue.delete();
+          roomUpdatePayload['upcomingAvailabilityTenantId'] = FieldValue.delete();
+        }
+      }
+      transaction.update(roomRef, roomUpdatePayload);
 
       const smsRecipients: Array<{ phone: unknown; message: string }> = [];
       const smsSkippedCount = application.smsConsent === true ? 0 : 1;
@@ -1476,23 +1803,24 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
         });
       }
 
-      for (const { candidate, rejectionReason, smsMessage } of competingRejections) {
+      for (const { candidate } of competingRejections) {
         transaction.update(candidate.ref, {
-          status: 'Rejected',
-          rejectionReason,
+          status: 'Under Review',
+          reviewNote: `Waitlisted: another approved applicant has 3 days to complete onboarding for Room ${roomNumber}.`,
           reviewedAt: now,
           reviewedBy: request.auth?.uid
         });
         if (candidate.smsConsent === true) {
           smsRecipients.push({
             phone: candidate.phone,
-            message: smsMessage
+            message: buildStandbySms(roomNumber)
           });
         }
       }
 
       return {
-        automaticallyRejectedCount: competingRejections.length,
+        automaticallyRejectedCount: 0,
+        waitlistedCount: competingRejections.length,
         smsRecipients,
         smsSkippedCount
       };
@@ -1514,9 +1842,13 @@ export const approveTenantApplication = onCall({ secrets: [semaphoreApiKey] }, a
       .map(([status, count]) => `${count} ${getSmsStatusMessage(status as SmsResult['status'])}`)
       .join(' ');
 
+    const waitlistedSummary = transactionResult.waitlistedCount > 0
+      ? ` ${transactionResult.waitlistedCount} other application(s) for Room ${roomNumber} were placed Under Review (waitlisted) during the 3-day compliance window.`
+      : '';
     return {
-      message: `Application approved and the tenant account was created. ${transactionResult.automaticallyRejectedCount} other application(s) for Room ${roomNumber} were rejected. ${smsSentCount} SMS message(s) were accepted by Semaphore. ${smsDiagnostics}${transactionResult.smsSkippedCount ? ' The approved applicant did not consent to SMS.' : ''}`.trim(),
+      message: `Application approved and the tenant account was created.${waitlistedSummary} ${smsSentCount} SMS message(s) were accepted by Semaphore. ${smsDiagnostics}${transactionResult.smsSkippedCount ? ' The approved applicant did not consent to SMS.' : ''}`.trim(),
       automaticallyRejectedCount: transactionResult.automaticallyRejectedCount,
+      waitlistedCount: transactionResult.waitlistedCount,
       smsSentCount,
       smsFailureCount,
       smsStatusCounts
@@ -1625,47 +1957,69 @@ export const deleteTenantRecord = onCall({ invoker: 'public' }, async (request) 
 
     const roomNumber = String(tenantSnapshot.get('roomNumber') ?? '');
     const roomRef = roomNumber ? db.collection('rooms').doc(roomNumber) : null;
-    const [userSnapshot, roommates, roomSnapshot] = await Promise.all([
+    const wasPendingLease = tenantSnapshot.get('leaseStatus') === 'pending' ||
+      !tenantSnapshot.get('leaseStartDate') || !tenantSnapshot.get('leaseEndDate');
+    const approvedAppId = typeof tenantSnapshot.get('approvedApplicationId') === 'string'
+      ? String(tenantSnapshot.get('approvedApplicationId')).trim()
+      : '';
+    const approvedAppRef = wasPendingLease && approvedAppId
+      ? db.collection('applications').doc(approvedAppId)
+      : null;
+    const [userSnapshot, roommates, roomSnapshot, approvedAppSnapshot, waitlistedApps] = await Promise.all([
       transaction.get(userRef),
       roomNumber
         ? transaction.get(db.collection('tenants').where('roomNumber', '==', roomNumber))
         : Promise.resolve(null),
-      roomRef ? transaction.get(roomRef) : Promise.resolve(null)
+      roomRef ? transaction.get(roomRef) : Promise.resolve(null),
+      approvedAppRef ? transaction.get(approvedAppRef) : Promise.resolve(null),
+      wasPendingLease && roomNumber
+        ? transaction.get(db.collection('applications').where('status', '==', 'Under Review'))
+        : Promise.resolve(null)
     ]);
     if (userSnapshot.exists && userSnapshot.get('role') !== 'tenant') {
       throw new HttpsError('failed-precondition', 'The linked Firestore profile is not a tenant account.');
     }
 
+    const revokedAt = new Date().toISOString();
     transaction.delete(tenantRef);
     transaction.delete(userRef);
+    if (approvedAppRef && approvedAppSnapshot?.exists && approvedAppSnapshot.get('status') === 'Approved') {
+      transaction.update(approvedAppRef, {
+        status: 'Rejected',
+        rejectionReason: 'Failed to comply with onboarding within 3 days of approval.',
+        reviewedAt: revokedAt,
+        reviewedBy: request.auth?.uid
+      });
+    }
+    if (waitlistedApps && roomNumber) {
+      for (const appDoc of waitlistedApps.docs) {
+        if (getRoomNumber(appDoc.get('preferredRoom')) === roomNumber) {
+          transaction.update(appDoc.ref, {
+            status: 'Pending',
+            reviewNote: `Room ${roomNumber} reopened after the previous approved applicant did not complete onboarding.`,
+            reviewedAt: revokedAt,
+            reviewedBy: request.auth?.uid
+          });
+        }
+      }
+    }
     const remainingOccupants = roommates?.docs.reduce((total, document) =>
       document.id === tenantId || document.get('status') === 'inactive'
         ? total
         : total + Number(document.get('numberOfOccupants') ?? 1), 0) ?? 0;
     if (roomRef && roomSnapshot?.exists) {
-      const room = roomSnapshot.data()!;
-      const roomType = room.roomType === 'Double' ? 'Shared' : room.roomType;
-      transaction.update(roomRef, {
+      const roomUpdates: Record<string, unknown> = {
         status: roomSnapshot.get('status') === 'maintenance'
           ? 'maintenance'
           : remainingOccupants > 0 ? 'occupied' : 'vacant',
         currentOccupants: remainingOccupants
-      });
-      if (roomType === 'Shared' && remainingOccupants > 0) {
-        const roomRent = Number(room.monthlyRent ?? 0);
-        if (!Number.isFinite(roomRent) || roomRent < 0) {
-          throw new HttpsError('failed-precondition', `Room ${roomNumber} has an invalid monthly rent.`);
-        }
-        for (const remainingTenant of roommates?.docs ?? []) {
-          if (remainingTenant.id === tenantId || remainingTenant.get('status') === 'inactive') {
-            continue;
-          }
-          const occupants = Number(remainingTenant.get('numberOfOccupants') ?? 1);
-          transaction.update(remainingTenant.ref, {
-            rentAmount: Math.round((roomRent * occupants / remainingOccupants) * 100) / 100
-          });
-        }
+      };
+      if (roomSnapshot.get('upcomingAvailabilityTenantId') === tenantId || remainingOccupants === 0) {
+        roomUpdates['upcomingAvailableDate'] = FieldValue.delete();
+        roomUpdates['upcomingAvailableSlots'] = FieldValue.delete();
+        roomUpdates['upcomingAvailabilityTenantId'] = FieldValue.delete();
       }
+      transaction.update(roomRef, roomUpdates);
     }
     return userSnapshot.exists;
   });
@@ -2081,11 +2435,9 @@ export const decideLeaseRenewalRequest = onCall(async (request) => {
       throw new HttpsError('failed-precondition', 'The renewal request is missing tenant identity details.');
     }
 
-    let tenantRef: FirebaseFirestore.DocumentReference | null = null;
-    let tenantSnapshot: FirebaseFirestore.DocumentSnapshot | null = null;
+    const tenantRef = db.collection('tenants').doc(tenantId);
+    const tenantSnapshot = await transaction.get(tenantRef);
     if (status === 'Approved') {
-      tenantRef = db.collection('tenants').doc(tenantId);
-      tenantSnapshot = await transaction.get(tenantRef);
       if (!tenantSnapshot.exists ||
           tenantSnapshot.get('status') !== 'active' ||
           String(tenantSnapshot.get('email') ?? '').trim().toLowerCase() !== tenantEmail) {
@@ -2107,6 +2459,12 @@ export const decideLeaseRenewalRequest = onCall(async (request) => {
       }
     }
 
+    const tenantRoomNumber = tenantSnapshot.exists
+      ? String(tenantSnapshot.get('roomNumber') ?? '').trim()
+      : '';
+    const roomRef = tenantRoomNumber ? db.collection('rooms').doc(tenantRoomNumber) : null;
+    const roomSnapshot = roomRef ? await transaction.get(roomRef) : null;
+
     transaction.update(reportRef, {
       status,
       reply,
@@ -2122,8 +2480,39 @@ export const decideLeaseRenewalRequest = onCall(async (request) => {
       }),
       ...(status === 'Approved' ? { approvedLeaseEndDate } : {})
     });
-    if (status === 'Approved' && tenantRef) {
-      transaction.update(tenantRef, { leaseEndDate: approvedLeaseEndDate });
+    if (status === 'Approved') {
+      transaction.update(tenantRef, {
+        leaseEndDate: approvedLeaseEndDate,
+        leaseRenewalDeclined: false
+      });
+      if (roomRef && roomSnapshot?.exists && roomSnapshot.get('upcomingAvailabilityTenantId') === tenantId) {
+        transaction.update(roomRef, {
+          upcomingAvailableDate: FieldValue.delete(),
+          upcomingAvailableSlots: FieldValue.delete(),
+          upcomingAvailabilityTenantId: FieldValue.delete()
+        });
+      }
+    } else if (tenantSnapshot.exists && tenantSnapshot.get('status') === 'active') {
+      transaction.update(tenantRef, { leaseRenewalDeclined: true });
+      const currentEndDate = String(tenantSnapshot.get('leaseEndDate') ?? '').trim();
+      const todayIso = decidedAt.slice(0, 10);
+      if (roomRef && roomSnapshot?.exists &&
+          roomSnapshot.get('status') !== 'maintenance' &&
+          isWithinUpcomingAvailabilityWindow(currentEndDate, todayIso)) {
+        const tenantOccupants = Math.max(1, Number(tenantSnapshot.get('numberOfOccupants') ?? 1));
+        const existingDate = typeof roomSnapshot.get('upcomingAvailableDate') === 'string'
+          ? String(roomSnapshot.get('upcomingAvailableDate')).trim()
+          : '';
+        if (!existingDate ||
+            roomSnapshot.get('upcomingAvailabilityTenantId') === tenantId ||
+            currentEndDate <= existingDate) {
+          transaction.update(roomRef, {
+            upcomingAvailableDate: currentEndDate,
+            upcomingAvailableSlots: tenantOccupants,
+            upcomingAvailabilityTenantId: tenantId
+          });
+        }
+      }
     }
 
     const renewalMessage = status === 'Approved'
@@ -2534,7 +2923,7 @@ export const sendScheduledBillingExtensionReconciliation = onSchedule(
   }
 );
 
-export const confirmPendingLease = onCall(async (request) => {
+export const confirmPendingLease = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
   await requireAdministrator(request.auth?.uid);
 
   const tenantId = typeof request.data?.tenantId === 'string' ? request.data.tenantId : '';
@@ -2567,7 +2956,8 @@ export const confirmPendingLease = onCall(async (request) => {
   const tenantRef = db.collection('tenants').doc(tenantId);
   const advanceBillRef = db.collection('bills').doc(`lease-advance-${tenantId}`);
   const depositRef = db.collection('securityDeposits').doc(tenantId);
-  return db.runTransaction(async (transaction) => {
+  const confirmedAt = new Date().toISOString();
+  const leaseResult = await db.runTransaction(async (transaction) => {
     const tenantSnapshot = await transaction.get(tenantRef);
     if (!tenantSnapshot.exists) {
       throw new HttpsError('not-found', 'Tenant account not found.');
@@ -2577,17 +2967,31 @@ export const confirmPendingLease = onCall(async (request) => {
     const pending = tenant.leaseStatus === 'pending' ||
       !tenant.leaseStartDate || !tenant.leaseEndDate;
     const advanceBillSnapshot = pending ? await transaction.get(advanceBillRef) : null;
+    const roomRefForUpcomingClear = !pending && tenant.leaseRenewalDeclined === true && tenant.roomNumber
+      ? db.collection('rooms').doc(String(tenant.roomNumber))
+      : null;
+    const roomSnapshotForUpcomingClear = roomRefForUpcomingClear
+      ? await transaction.get(roomRefForUpcomingClear)
+      : null;
     let savedSecurityDepositAmount = Number(
       tenant.securityDepositAmount ?? legacySecurityDepositAmount
     );
     let savedSecurityDepositMonths = Number(tenant.securityDepositMonths ?? 0);
     let savedRentAmount = rentAmount;
     let depositSnapshot = null;
+    let competingRejectionsToApply: Array<{
+      ref: FirebaseFirestore.DocumentReference;
+      rejectionReason: string;
+      smsConsent: boolean;
+      phone: unknown;
+      smsMessage: string;
+    }> = [];
     if (pending) {
       const roomRefForLease = db.collection('rooms').doc(String(tenant.roomNumber ?? ''));
-      const [roomSnapshot, roomTenants] = await Promise.all([
+      const [roomSnapshot, roomTenants, candidateAppsSnapshot] = await Promise.all([
         transaction.get(roomRefForLease),
-        transaction.get(db.collection('tenants').where('roomNumber', '==', String(tenant.roomNumber ?? '')))
+        transaction.get(db.collection('tenants').where('roomNumber', '==', String(tenant.roomNumber ?? ''))),
+        transaction.get(db.collection('applications').where('status', 'in', ['Pending', 'Under Review']))
       ]);
       depositSnapshot = await transaction.get(depositRef);
       if (!roomSnapshot.exists) {
@@ -2605,6 +3009,34 @@ export const confirmPendingLease = onCall(async (request) => {
           !Number.isInteger(totalOccupants) || totalOccupants < tenantOccupants) {
         throw new HttpsError('failed-precondition', 'The room’s current occupant count is invalid.');
       }
+      const roomNumberStr = String(tenant.roomNumber ?? '');
+      const defaultCapacity = roomType === 'Shared' || roomType === 'Suite' ? 4 : 1;
+      const roomCapacity = roomType === 'Single'
+        ? 1
+        : Number(room.maxOccupancyCapacity ?? defaultCapacity);
+      const remainingSlots = Math.max(roomCapacity - totalOccupants, 0);
+      const competingCandidates = candidateAppsSnapshot.docs.map((docSnapshot) => ({
+        id: docSnapshot.id,
+        ref: docSnapshot.ref,
+        preferredRoom: docSnapshot.get('preferredRoom'),
+        status: docSnapshot.get('status'),
+        numberOfOccupants: docSnapshot.get('numberOfOccupants'),
+        smsConsent: docSnapshot.get('smsConsent') === true,
+        phone: docSnapshot.get('phone')
+      }));
+      competingRejectionsToApply = selectCompetingApplicationsToReject(competingCandidates, {
+        approvedApplicationId: String(tenant.approvedApplicationId ?? ''),
+        roomNumber: roomNumberStr,
+        roomType,
+        remainingSlots,
+        extractRoomNumber: getRoomNumber
+      }).map(({ candidate, rejectionReason, smsMessage }) => ({
+        ref: candidate.ref,
+        rejectionReason,
+        smsConsent: candidate.smsConsent,
+        phone: candidate.phone,
+        smsMessage
+      }));
       const roomRent = Number(room.monthlyRent ?? tenant.rentAmount);
       const roomDeposit = Number(room.securityDepositAmount ?? tenant.securityDepositAmount ?? 0);
       if (!Number.isFinite(roomRent) || roomRent < 0 ||
@@ -2613,7 +3045,7 @@ export const confirmPendingLease = onCall(async (request) => {
         throw new HttpsError('failed-precondition', 'The room rent or security deposit amount is invalid.');
       }
       savedRentAmount = roomType === 'Shared'
-        ? Math.round((roomRent * tenantOccupants / totalOccupants) * 100) / 100
+        ? calculateFixedSharedRoomCharge(roomRent, tenantOccupants)
         : roomRent;
       if (hasRequestedSecurityDepositMonths) {
         savedSecurityDepositMonths = requestedSecurityDepositMonths ?? 0;
@@ -2622,7 +3054,7 @@ export const confirmPendingLease = onCall(async (request) => {
         ) / 100;
       } else {
         savedSecurityDepositAmount = roomType === 'Shared'
-          ? Math.round((roomDeposit * tenantOccupants / totalOccupants) * 100) / 100
+          ? calculateFixedSharedRoomCharge(roomDeposit, tenantOccupants)
           : roomDeposit;
       }
       if (depositSnapshot.exists) {
@@ -2685,8 +3117,10 @@ export const confirmPendingLease = onCall(async (request) => {
     const updates: Record<string, unknown> = {
       leaseStartDate,
       leaseEndDate,
+      ...(!tenant.actualMoveInDate ? { actualMoveInDate: leaseStartDate } : {}),
       rentAmount: savedRentAmount,
-      leaseStatus: 'active'
+      leaseStatus: 'active',
+      leaseRenewalDeclined: false
     };
     if (pending) {
       updates['securityDepositAmount'] = savedSecurityDepositAmount;
@@ -2700,6 +3134,14 @@ export const confirmPendingLease = onCall(async (request) => {
       }
     }
     transaction.update(tenantRef, updates);
+    if (roomRefForUpcomingClear && roomSnapshotForUpcomingClear?.exists &&
+        roomSnapshotForUpcomingClear.get('upcomingAvailabilityTenantId') === tenantId) {
+      transaction.update(roomRefForUpcomingClear, {
+        upcomingAvailableDate: FieldValue.delete(),
+        upcomingAvailableSlots: FieldValue.delete(),
+        upcomingAvailabilityTenantId: FieldValue.delete()
+      });
+    }
 
     if (pending && savedSecurityDepositAmount > 0 && !depositSnapshot?.exists) {
       transaction.set(depositRef, {
@@ -2784,20 +3226,52 @@ export const confirmPendingLease = onCall(async (request) => {
       });
     }
 
+    const rejectedSmsRecipients: Array<{ phone: unknown; message: string }> = [];
+    for (const rejection of competingRejectionsToApply) {
+      transaction.update(rejection.ref, {
+        status: 'Rejected',
+        rejectionReason: rejection.rejectionReason,
+        reviewedAt: confirmedAt,
+        reviewedBy: request.auth?.uid
+      });
+      if (rejection.smsConsent) {
+        rejectedSmsRecipients.push({
+          phone: rejection.phone,
+          message: rejection.smsMessage
+        });
+      }
+    }
+
     return {
-      billId: shouldCreateAdvanceBill ? advanceBillRef.id : null,
-      securityDepositAmount: pending
-        ? savedSecurityDepositAmount
-        : Number(tenant.securityDepositAmount ?? 0),
-      securityDepositMonths: pending
-        ? savedSecurityDepositMonths
-        : Number(tenant.securityDepositMonths ?? 0),
-      rentAmount: savedRentAmount,
-      balance: shouldCreateAdvanceBill
-        ? tenantBalance - advanceRentAmount - depositCredit
-        : tenantBalance - depositCredit
+      response: {
+        billId: shouldCreateAdvanceBill ? advanceBillRef.id : null,
+        securityDepositAmount: pending
+          ? savedSecurityDepositAmount
+          : Number(tenant.securityDepositAmount ?? 0),
+        securityDepositMonths: pending
+          ? savedSecurityDepositMonths
+          : Number(tenant.securityDepositMonths ?? 0),
+        rentAmount: savedRentAmount,
+        balance: shouldCreateAdvanceBill
+          ? tenantBalance - advanceRentAmount - depositCredit
+          : tenantBalance - depositCredit,
+        rejectedCompetingCount: competingRejectionsToApply.length
+      },
+      rejectedSmsRecipients
     };
   });
+
+  if (leaseResult.rejectedSmsRecipients.length > 0) {
+    await Promise.all(
+      leaseResult.rejectedSmsRecipients.map(({ phone, message }) =>
+        sendSemaphoreSms(phone, message).catch((error) => {
+          logger.error('Competing applicant rejection SMS failed after lease confirmation.', { error });
+        })
+      )
+    );
+  }
+
+  return leaseResult.response;
 });
 
 const maxTenantPaymentProofSize = 5 * 1024 * 1024;
@@ -3910,7 +4384,11 @@ export const createRoomUtilityBills = onCall(async (request) => {
       );
     }
     const isSharedRoom = roomType === 'Shared';
-    const billTargets = isSharedRoom
+    const isMeteredElectricityBill =
+      category === 'Utilities' && utilityDetails?.['utilityType'] !== 'water';
+    const shouldSplitByCurrentOccupants = isSharedRoom && isMeteredElectricityBill;
+    const isPerPersonRoomBill = isSharedRoom && roomTarget && !isMeteredElectricityBill;
+    const billTargets = roomTarget || shouldSplitByCurrentOccupants
       ? occupants
       : selectedTenantSnapshot
         ? [selectedTenantSnapshot]
@@ -3919,15 +4397,19 @@ export const createRoomUtilityBills = onCall(async (request) => {
       throw new HttpsError('failed-precondition', 'No tenant can receive this bill.');
     }
     const occupantCounts = billTargets.map((occupant) =>
-      isSharedRoom ? Number(occupant.get('numberOfOccupants') ?? 1) : 1
+      shouldSplitByCurrentOccupants || isPerPersonRoomBill
+        ? Number(occupant.get('numberOfOccupants') ?? 1)
+        : 1
     );
     let shares: number[];
     try {
-      shares = splitAmountByOccupants(totalAmount, occupantCounts);
+      shares = isPerPersonRoomBill
+        ? computeSharedRoomBillShares(totalAmount, occupantCounts, 'per_person')
+        : splitAmountByOccupants(totalAmount, occupantCounts);
     } catch (error) {
       throw new HttpsError(
         'failed-precondition',
-        error instanceof Error ? error.message : 'The room occupancy could not be used to split this bill.'
+        error instanceof Error ? error.message : 'The room occupancy could not be used to calculate this bill.'
       );
     }
 
@@ -3965,6 +4447,15 @@ export const createRoomUtilityBills = onCall(async (request) => {
       const eligibleOverdueSurcharge = isOverdueSurchargeEligibleCategory(category)
         ? effectiveConfiguredSurcharge
         : 0;
+      const billUtilityDetails = utilityDetails
+        ? utilityDetails['utilityType'] === 'water' && isPerPersonRoomBill
+          ? {
+              ...utilityDetails,
+              waterAmount: amount,
+              roomTotalAmount: amount
+            }
+          : utilityDetails
+        : undefined;
       transaction.set(billRef, {
         tenantId: occupant.id,
         tenantEmail: data.email,
@@ -3980,7 +4471,7 @@ export const createRoomUtilityBills = onCall(async (request) => {
         dueDate,
         status: amountDue === 0 ? 'Paid' : 'Unpaid',
         ...(eligibleOverdueSurcharge > 0 ? { overdueSurcharge: eligibleOverdueSurcharge } : {}),
-        ...(utilityDetails ? { utilityDetails } : {}),
+        ...(billUtilityDetails ? { utilityDetails: billUtilityDetails } : {}),
         createdAt: FieldValue.serverTimestamp()
       });
       const notification = createBillingNotification(
@@ -4227,4 +4718,184 @@ export const sendScheduledBillingReminders = onSchedule({
   console.info(
     `Billing SMS reminder run completed for ${today}. Accepted: ${sentCount}; skipped: ${skippedCount}; failed: ${failedCount}.`
   );
+});
+
+export const requestPasswordResetOtp = onCall({ secrets: [semaphoreApiKey] }, async (request) => {
+  const email = typeof request.data?.email === 'string'
+    ? request.data.email.trim().toLowerCase()
+    : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError('invalid-argument', 'Enter a valid email address.');
+  }
+
+  const genericNotFoundResponse = {
+    requiresOtp: true,
+    fallbackEmailOnly: false,
+    maskedPhone: '',
+    expiresInMinutes: 5,
+    message: 'If an account exists for that email, a 6-digit verification code has been sent to its registered mobile number.'
+  };
+
+  const authUser = await getAuth().getUserByEmail(email).catch((error: { code?: string }) => {
+    if (error.code === 'auth/user-not-found') {
+      return null;
+    }
+    throw error;
+  });
+  if (!authUser) {
+    return genericNotFoundResponse;
+  }
+
+  const [userSnap, tenantSnap] = await Promise.all([
+    db.collection('users').doc(authUser.uid).get(),
+    db.collection('tenants').doc(authUser.uid).get()
+  ]);
+  const rawPhone = String(
+    userSnap.get('phone') || tenantSnap.get('phone') || ''
+  ).trim();
+
+  if (!rawPhone || !formatSemaphoreNumber(rawPhone)) {
+    return {
+      requiresOtp: false,
+      fallbackEmailOnly: true,
+      maskedPhone: '',
+      expiresInMinutes: 0,
+      message: 'No mobile number is registered on this account for SMS verification. Proceeding with email reset link.'
+    };
+  }
+
+  const otpRef = db.collection('passwordResetOtps').doc(authUser.uid);
+  const nowMs = Date.now();
+  const code = generateNumericOtp();
+  const salt = generateOtpSalt();
+  const codeHash = hashOtpCode(code, salt);
+
+  await db.runTransaction(async (transaction) => {
+    const existing = await transaction.get(otpRef);
+    if (existing.exists) {
+      const lastSentAtMs = Number(existing.get('lastSentAtMs') ?? 0);
+      const elapsedMs = nowMs - lastSentAtMs;
+      if (elapsedMs < PASSWORD_RESET_OTP_RESEND_COOLDOWN_MS) {
+        const waitSeconds = Math.max(1, Math.ceil((PASSWORD_RESET_OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000));
+        throw new HttpsError(
+          'resource-exhausted',
+          `Please wait ${waitSeconds} second${waitSeconds === 1 ? '' : 's'} before requesting another verification code.`
+        );
+      }
+    }
+
+    transaction.set(otpRef, {
+      uid: authUser.uid,
+      email,
+      codeHash,
+      salt,
+      attempts: 0,
+      used: false,
+      lastSentAtMs: nowMs,
+      expiresAtMs: nowMs + PASSWORD_RESET_OTP_TTL_MS,
+      updatedAt: new Date(nowMs).toISOString()
+    });
+  });
+
+  const smsResult = await sendSemaphoreSms(rawPhone, buildPasswordResetOtpSms(code));
+  if (!['queued', 'pending', 'sent'].includes(smsResult.status)) {
+    throw new HttpsError(
+      'unavailable',
+      `Could not send the SMS verification code right now (${getSmsStatusMessage(smsResult.status)}). Please try again shortly.`
+    );
+  }
+
+  const masked = maskPhoneNumber(rawPhone);
+  return {
+    requiresOtp: true,
+    fallbackEmailOnly: false,
+    maskedPhone: masked,
+    expiresInMinutes: 5,
+    message: `A 6-digit verification code was sent to ${masked}. Enter it below within 5 minutes.`
+  };
+});
+
+export const verifyPasswordResetOtp = onCall(async (request) => {
+  const email = typeof request.data?.email === 'string'
+    ? request.data.email.trim().toLowerCase()
+    : '';
+  const code = typeof request.data?.code === 'string'
+    ? request.data.code.replace(/\D/g, '').trim()
+    : '';
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError('invalid-argument', 'Enter a valid email address.');
+  }
+  if (!/^\d{6}$/.test(code)) {
+    throw new HttpsError('invalid-argument', 'Enter the 6-digit verification code sent to your mobile number.');
+  }
+
+  const authUser = await getAuth().getUserByEmail(email).catch((error: { code?: string }) => {
+    if (error.code === 'auth/user-not-found') {
+      return null;
+    }
+    throw error;
+  });
+  if (!authUser) {
+    throw new HttpsError('permission-denied', 'Invalid or expired verification code.');
+  }
+
+  const otpRef = db.collection('passwordResetOtps').doc(authUser.uid);
+  const nowMs = Date.now();
+  const verificationOutcome = await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(otpRef);
+    if (!snap.exists) {
+      return { ok: false as const, reason: 'expired' as const };
+    }
+    const data = snap.data()!;
+    const attempts = Number(data.attempts ?? 0);
+    const expiresAtMs = Number(data.expiresAtMs ?? 0);
+    if (data.used === true || nowMs > expiresAtMs) {
+      return { ok: false as const, reason: 'expired' as const };
+    }
+    if (attempts >= PASSWORD_RESET_OTP_MAX_ATTEMPTS) {
+      return { ok: false as const, reason: 'locked' as const };
+    }
+
+    const salt = String(data.salt ?? '');
+    const codeHash = String(data.codeHash ?? '');
+    if (!verifyOtpHash(code, salt, codeHash)) {
+      const nextAttempts = attempts + 1;
+      transaction.update(otpRef, {
+        attempts: nextAttempts,
+        updatedAt: new Date(nowMs).toISOString()
+      });
+      return {
+        ok: false as const,
+        reason: 'mismatch' as const,
+        remaining: Math.max(0, PASSWORD_RESET_OTP_MAX_ATTEMPTS - nextAttempts)
+      };
+    }
+
+    transaction.update(otpRef, {
+      used: true,
+      verifiedAt: new Date(nowMs).toISOString()
+    });
+    return { ok: true as const };
+  });
+
+  if (!verificationOutcome.ok) {
+    if (verificationOutcome.reason === 'locked') {
+      throw new HttpsError(
+        'resource-exhausted',
+        'Too many incorrect attempts. Please request a new verification code.'
+      );
+    }
+    if (verificationOutcome.reason === 'mismatch') {
+      throw new HttpsError(
+        'permission-denied',
+        verificationOutcome.remaining > 0
+          ? `Incorrect verification code. ${verificationOutcome.remaining} attempt${verificationOutcome.remaining === 1 ? '' : 's'} remaining.`
+          : 'Too many incorrect attempts. Please request a new verification code.'
+      );
+    }
+    throw new HttpsError('failed-precondition', 'Your verification code has expired. Please request a new code.');
+  }
+
+  return { verified: true };
 });

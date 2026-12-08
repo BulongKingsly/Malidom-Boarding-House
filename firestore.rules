@@ -122,6 +122,9 @@ service cloud.firestore {
               'phone',
               'address',
               'emergencyContact',
+              'emergencyContactName',
+              'emergencyContactRelationship',
+              'emergencyContactPhone',
               'smsConsent',
               'smsConsentVersion',
               'smsConsentUpdatedAt'
@@ -270,6 +273,15 @@ service cloud.firestore {
         && request.resource.data.tenantEmail == request.auth.token.email
         && request.resource.data.status == 'Pending';
       allow update, delete: if isAdmin();
+    }
+
+    match /roomVisitations/{visitationId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /passwordResetOtps/{uid} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

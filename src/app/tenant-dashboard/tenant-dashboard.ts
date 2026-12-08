@@ -23,6 +23,7 @@ import { AppNotification, NotificationService, timeAgo } from '../notification.s
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { Firestore, collection, collectionData, query, where } from '@angular/fire/firestore';
 import { CommunityNotificationService } from '../community-notification.service';
+import { UiPreferencesService } from '../ui-preferences.service';
 
 @Component({
   selector: 'app-tenant-dashboard',
@@ -38,6 +39,7 @@ export class TenantDashboard implements OnInit {
   activeNav = 'dashboard';
   activeTab = 'all';
   isDashboardRoute = true;
+  readonly uiPreferences = inject(UiPreferencesService);
 
 
   tenant = {

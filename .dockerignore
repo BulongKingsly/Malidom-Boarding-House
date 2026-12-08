@@ -1,0 +1,9 @@
+node_modules
+dist
+.angular
+.git
+functions
+files
+photos
+src.zip
+*.log

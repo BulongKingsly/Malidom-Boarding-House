@@ -10,6 +10,55 @@
       <p class="section-subtitle">Current platform preferences and configured values.</p>
     </div>
     <div class="settings-list">
+      <div class="settings-item flex-wrap gap-3">
+        <div class="setting-copy">
+          <p class="setting-label">Theme</p>
+          <p class="text-xs text-gray-500 mt-0.5">Switch between Light and Dark appearance across the portal.</p>
+        </div>
+        <div class="inline-flex rounded-xl border border-gray-200 bg-gray-100 p-1 gap-1" role="group" aria-label="Theme selection">
+          <button type="button"
+            (click)="setTheme('light')"
+            [attr.aria-pressed]="!uiPreferences.isDark()"
+            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            [ngClass]="!uiPreferences.isDark() ? 'bg-red-700 text-white shadow-sm' : 'text-gray-700 hover:bg-white'">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+            <span>Light</span>
+          </button>
+          <button type="button"
+            (click)="setTheme('dark')"
+            [attr.aria-pressed]="uiPreferences.isDark()"
+            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            [ngClass]="uiPreferences.isDark() ? 'bg-red-700 text-white shadow-sm' : 'text-gray-700 hover:bg-white'">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+            </svg>
+            <span>Dark</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-item flex-wrap gap-3">
+        <div class="setting-copy">
+          <p class="setting-label">Text &amp; Icon Size</p>
+          <p class="text-xs text-gray-500 mt-0.5">Scale fonts and icons proportionally while keeping layouts organized.</p>
+        </div>
+        <div class="inline-flex flex-wrap rounded-xl border border-gray-200 bg-gray-100 p-1 gap-1" role="group" aria-label="Text and icon size">
+          <button *ngFor="let option of uiPreferences.fontScaleOptions"
+            type="button"
+            (click)="setFontScale(option.id)"
+            [attr.aria-pressed]="uiPreferences.fontScale() === option.id"
+            class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            [ngClass]="uiPreferences.fontScale() === option.id ? 'bg-red-700 text-white shadow-sm' : 'text-gray-700 hover:bg-white'">
+            <span>{{ option.label }}</span>
+            <span class="opacity-75 text-[11px]">{{ option.hint }}</span>
+          </button>
+        </div>
+      </div>
+
       <div *ngFor="let setting of settings" class="settings-item">
         <div class="setting-copy">
           <p class="setting-label">{{ setting.label }}</p>

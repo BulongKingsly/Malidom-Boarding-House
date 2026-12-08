@@ -32,6 +32,39 @@
         </div>
 
         <div class="form-group">
+          <label>Home Address (Optional)</label>
+          <input type="text" formControlName="address" placeholder="Optional — permanent or hometown address" class="form-input" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Emergency Contact Name *</label>
+            <input type="text" formControlName="emergencyContactName" placeholder="Parent / Guardian name" class="form-input" />
+            <div class="error" *ngIf="tenantForm.get('emergencyContactName')?.invalid && tenantForm.get('emergencyContactName')?.touched">
+              Emergency contact name is required
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Relationship *</label>
+            <select formControlName="emergencyContactRelationship" class="form-input" title="Emergency contact relationship" aria-label="Emergency contact relationship">
+              <option value="">Select relationship</option>
+              <option *ngFor="let rel of relationshipOptions" [value]="rel">{{ rel }}</option>
+            </select>
+            <div class="error" *ngIf="tenantForm.get('emergencyContactRelationship')?.invalid && tenantForm.get('emergencyContactRelationship')?.touched">
+              Relationship is required
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Emergency Contact No. *</label>
+            <input type="tel" inputmode="numeric" maxlength="11" formControlName="emergencyContactPhone"
+              placeholder="09XXXXXXXXX" class="form-input" (input)="limitEmergencyPhoneNumber($event)" />
+            <div class="error" *ngIf="tenantForm.get('emergencyContactPhone')?.invalid && tenantForm.get('emergencyContactPhone')?.touched">
+              11-digit contact number is required
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
           <label>Choose a room *</label>
           <p class="field-hint">Available rooms update automatically as rooms are added or assigned.</p>
           <div class="room-grid" *ngIf="availableRooms.length; else noAvailableRooms">
@@ -102,6 +135,12 @@
               <option value="inactive">Inactive</option>
             </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label>Actual Move-In Date</label>
+          <input type="date" formControlName="actualMoveInDate" class="form-input" title="Actual move-in date" aria-label="Actual move-in date" />
+          <p class="field-hint">Defaults to the Lease Start Date if left blank.</p>
         </div>
 
         <div class="form-row">

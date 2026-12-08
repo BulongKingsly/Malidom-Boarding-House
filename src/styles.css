@@ -608,6 +608,9 @@ aside.bg-white {
 }
 
 /* Moved from admin-dashboard component styles for production budget compliance */
+.room-photo-label-input{width:100%;margin-top:6px;padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111827;font-size:.76rem;line-height:1.25}
+.room-photo-label-input:focus{outline:none;border-color:#9f1239;box-shadow:0 0 0 2px rgba(159,18,57,.18)}
+.room-photo-label-input:disabled{background:#f3f4f6;color:#6b7280}
 .room-dropzone-disabled{opacity:.65;cursor:not-allowed}.room-modal .room-form-grid:is(input,select,textarea):disabled{background:#f3f4f6;color:#6b7280}.room-modal-close:focus-visible,.room-button:focus-visible,.room-dropzone:focus-within,.room-photo-item button:focus-visible,.room-tile:focus-visible{outline:3px solid rgba(59,130,246,.35);outline-offset:2px}@media(max-width:640px){.room-modal-header,.room-modal-body,.room-modal-actions{flex-direction:column-reverse;align-items:stretch}.room-modal-actions .room-button{width:100%}.room-photo-gallery{grid-template-columns:repeat(2,1fr)}.room-photo-section-header{flex-direction:column;align-items:flex-start}}@media(max-width:420px){.room-photo-gallery{grid-template-columns:1fr}}
 
 /* Shared dialog & community photo viewer polish */
@@ -629,3 +632,358 @@ aside.bg-white {
 .thread-lightbox-nav-prev{left:.75rem}
 .thread-lightbox-nav-next{right:.75rem}
 @media(max-width:430px){.thread-lightbox-backdrop{padding:0}.thread-lightbox{width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}.thread-lightbox-header{padding:.65rem .75rem}.thread-lightbox-stage{padding:.5rem}.thread-lightbox-stage img{max-height:80dvh}}
+
+/* Proportional font & icon scaling (Normal / Large / Extra Large) */
+html[data-font-scale='normal'] { font-size: 16px; }
+html[data-font-scale='large'] { font-size: 18px; }
+html[data-font-scale='xlarge'] { font-size: 20px; }
+
+/* Keep sidebar fixed and tables reflow-friendly in Large / Extra Large so desktop users don't have to swipe left-to-right */
+@media (min-width: 1024px) {
+  html[data-font-scale='large'] aside.lg\:w-60,
+  html[data-font-scale='xlarge'] aside.lg\:w-60 {
+    width: 224px !important;
+  }
+  html[data-font-scale='large'] main.lg\:ml-60,
+  html[data-font-scale='xlarge'] main.lg\:ml-60 {
+    margin-left: 224px !important;
+  }
+  html[data-font-scale='large'] aside.lg\:w-16,
+  html[data-font-scale='xlarge'] aside.lg\:w-16 {
+    width: 64px !important;
+  }
+  html[data-font-scale='large'] main.lg\:ml-16,
+  html[data-font-scale='xlarge'] main.lg\:ml-16 {
+    margin-left: 64px !important;
+  }
+}
+
+html[data-font-scale='large'] :is(.applications-page, .settings-page, .tenant-management, .billing-page, .dashboard-page),
+html[data-font-scale='xlarge'] :is(.applications-page, .settings-page, .tenant-management, .billing-page, .dashboard-page) {
+  max-width: 100% !important;
+  padding: 1rem 1.25rem !important;
+}
+
+html[data-font-scale='large'] :is(table, .applications-table, .tenants-table, .lease-table, .billing-table, .min-w-\[720px\]),
+html[data-font-scale='xlarge'] :is(table, .applications-table, .tenants-table, .lease-table, .billing-table, .min-w-\[720px\]) {
+  min-width: 0 !important;
+  width: 100% !important;
+  table-layout: auto !important;
+}
+
+html[data-font-scale='large'] :is(table th, table td, .submitted-cell),
+html[data-font-scale='xlarge'] :is(table th, table td, .submitted-cell) {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  padding: 0.55rem 0.5rem !important;
+}
+
+html[data-font-scale='large'] :is(.actions-cell, .cell-actions),
+html[data-font-scale='xlarge'] :is(.actions-cell, .cell-actions) {
+  min-width: 0 !important;
+  flex-wrap: wrap !important;
+  gap: 0.3rem !important;
+}
+
+/* Dark Mode palette & surface adaptation (Admin + Tenant + Shared UI) */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --app-bg: #0d1016;
+  --surface: #161b24;
+  --surface-muted: #1e2430;
+  --surface-raised: rgba(22, 27, 36, 0.97);
+  --text: #f3f4f6;
+  --text-muted: #9ca3af;
+  --text-subtle: #6b7280;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 16px 36px rgba(0, 0, 0, 0.52);
+  --focus-ring: 0 0 0 4px rgba(244, 63, 94, 0.3);
+}
+
+html[data-theme='dark'] body {
+  background: #0d1016 !important;
+  color: var(--text) !important;
+}
+
+/* Full-page canvas wrappers in dark mode */
+html[data-theme='dark'] .dashboard-page,
+html[data-theme='dark'] .dashboard-main,
+html[data-theme='dark'] .applications-page,
+html[data-theme='dark'] .tenant-management,
+html[data-theme='dark'] .billing-page,
+html[data-theme='dark'] .settings-page,
+html[data-theme='dark'] .application-page,
+html[data-theme='dark'] .terms-page,
+html[data-theme='dark'] .auth-page,
+html[data-theme='dark'] main {
+  background: #0d1016 !important;
+  color: #f3f4f6 !important;
+}
+
+/* Sidebar in dark mode */
+html[data-theme='dark'] aside {
+  background-color: #131720 !important;
+  border-color: #252c3b !important;
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-theme='dark'] aside a.ring-red-100,
+html[data-theme='dark'] aside a[class*='bg-red-50'] {
+  background-color: rgba(225, 29, 72, 0.2) !important;
+  color: #fda4af !important;
+  --tw-ring-color: rgba(251, 113, 133, 0.38) !important;
+  box-shadow: none !important;
+}
+
+/* Tailwind surface overrides in dark mode */
+html[data-theme='dark'] .bg-white,
+html[data-theme='dark'] .bg-white\/95,
+html[data-theme='dark'] .bg-white\/90,
+html[data-theme='dark'] .bg-white\/80,
+html[data-theme='dark'] .dashboard-page .bg-white,
+html[data-theme='dark'] .dashboard-page .rounded-xl {
+  background-color: #161b24 !important;
+  border-color: #272f3f !important;
+}
+html[data-theme='dark'] .bg-gray-50,
+html[data-theme='dark'] .bg-slate-50,
+html[data-theme='dark'] .bg-slate-50\/70,
+html[data-theme='dark'] .bg-stone-50,
+html[data-theme='dark'] .bg-stone-50\/70,
+html[data-theme='dark'] .bg-stone-50\/80 {
+  background-color: #12161f !important;
+}
+html[data-theme='dark'] .bg-gray-100,
+html[data-theme='dark'] .bg-slate-100,
+html[data-theme='dark'] .bg-stone-100,
+html[data-theme='dark'] .bg-stone-100\/90 {
+  background-color: #1e2430 !important;
+}
+html[data-theme='dark'] .hover\:bg-gray-50:hover,
+html[data-theme='dark'] .hover\:bg-stone-50:hover,
+html[data-theme='dark'] .hover\:bg-gray-100:hover,
+html[data-theme='dark'] .hover\:bg-slate-100:hover,
+html[data-theme='dark'] .hover\:bg-slate-50:hover {
+  background-color: #242b3a !important;
+}
+
+/* Headings & strong text always bright & legible in dark mode */
+html[data-theme='dark'] h1,
+html[data-theme='dark'] h2,
+html[data-theme='dark'] h3,
+html[data-theme='dark'] h4,
+html[data-theme='dark'] legend,
+html[data-theme='dark'] .section-head h2,
+html[data-theme='dark'] .page-header h1,
+html[data-theme='dark'] .dashboard-page h2,
+html[data-theme='dark'] .room-modal-header h3,
+html[data-theme='dark'] .room-tile-copy strong,
+html[data-theme='dark'] .room-occupant strong,
+html[data-theme='dark'] .setting-label,
+html[data-theme='dark'] .setting-value,
+html[data-theme='dark'] .info-value,
+html[data-theme='dark'] .stat-value,
+html[data-theme='dark'] .page-title,
+html[data-theme='dark'] .modal-title,
+html[data-theme='dark'] .applicant-name-cell {
+  color: #f8fafc !important;
+}
+
+html[data-theme='dark'] .text-gray-900,
+html[data-theme='dark'] .text-stone-900,
+html[data-theme='dark'] .text-slate-900 {
+  color: #f3f4f6 !important;
+}
+html[data-theme='dark'] .text-gray-800,
+html[data-theme='dark'] .text-stone-800,
+html[data-theme='dark'] .text-slate-800 {
+  color: #e5e7eb !important;
+}
+html[data-theme='dark'] .text-gray-700,
+html[data-theme='dark'] .text-stone-700,
+html[data-theme='dark'] .text-slate-700 {
+  color: #d1d5db !important;
+}
+html[data-theme='dark'] .text-gray-600,
+html[data-theme='dark'] .text-stone-600,
+html[data-theme='dark'] .text-slate-600,
+html[data-theme='dark'] .section-subtitle,
+html[data-theme='dark'] .page-subtitle,
+html[data-theme='dark'] .page-header p,
+html[data-theme='dark'] .method-desc,
+html[data-theme='dark'] .info-label,
+html[data-theme='dark'] .stat-label,
+html[data-theme='dark'] .field-hint,
+html[data-theme='dark'] .field-label,
+html[data-theme='dark'] .room-note,
+html[data-theme='dark'] .room-modal-desc p,
+html[data-theme='dark'] .room-tile-copy small,
+html[data-theme='dark'] .room-occupant span {
+  color: #9ca3af !important;
+}
+html[data-theme='dark'] .text-gray-500,
+html[data-theme='dark'] .text-stone-500,
+html[data-theme='dark'] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+/* Tailwind border & divider overrides in dark mode */
+html[data-theme='dark'] .border-gray-200,
+html[data-theme='dark'] .border-gray-200\/80,
+html[data-theme='dark'] .border-stone-200,
+html[data-theme='dark'] .border-stone-200\/80,
+html[data-theme='dark'] .border-slate-200,
+html[data-theme='dark'] .border-gray-300,
+html[data-theme='dark'] .border-stone-300 {
+  border-color: #272f3f !important;
+}
+html[data-theme='dark'] .border-gray-100,
+html[data-theme='dark'] .border-stone-100,
+html[data-theme='dark'] .divide-stone-100 > :not(:last-child),
+html[data-theme='dark'] .divide-gray-100 > :not(:last-child) {
+  border-color: #222937 !important;
+}
+
+/* Soft semantic tints in dark mode */
+html[data-theme='dark'] .bg-red-50,
+html[data-theme='dark'] .bg-red-50\/90,
+html[data-theme='dark'] .bg-rose-50,
+html[data-theme='dark'] .bg-rose-50\/70 {
+  background-color: rgba(190, 18, 60, 0.2) !important;
+}
+html[data-theme='dark'] .text-red-700,
+html[data-theme='dark'] .text-rose-700,
+html[data-theme='dark'] .text-rose-800,
+html[data-theme='dark'] .eyebrow {
+  color: #fda4af !important;
+}
+html[data-theme='dark'] .bg-amber-50,
+html[data-theme='dark'] .bg-amber-50\/90,
+html[data-theme='dark'] .bg-amber-100,
+html[data-theme='dark'] .bg-yellow-50 {
+  background-color: rgba(217, 119, 6, 0.22) !important;
+}
+html[data-theme='dark'] .text-amber-800,
+html[data-theme='dark'] .text-amber-900,
+html[data-theme='dark'] .text-yellow-700 {
+  color: #fcd34d !important;
+}
+html[data-theme='dark'] .bg-emerald-50,
+html[data-theme='dark'] .bg-green-50,
+html[data-theme='dark'] .bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+}
+html[data-theme='dark'] .text-emerald-700,
+html[data-theme='dark'] .text-emerald-800,
+html[data-theme='dark'] .text-green-700 {
+  color: #6ee7b7 !important;
+}
+html[data-theme='dark'] .bg-blue-50,
+html[data-theme='dark'] .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.2) !important;
+}
+html[data-theme='dark'] .text-blue-700 {
+  color: #93c5fd !important;
+}
+
+/* Custom component containers, tables, modals & inputs in dark mode */
+html[data-theme='dark'] .settings-card,
+html[data-theme='dark'] .payment-settings-method,
+html[data-theme='dark'] .applications-table-wrap,
+html[data-theme='dark'] .applicant-details,
+html[data-theme='dark'] .table-container,
+html[data-theme='dark'] .stat-card,
+html[data-theme='dark'] .modal-content,
+html[data-theme='dark'] .lease-table-wrapper,
+html[data-theme='dark'] .lease-editor,
+html[data-theme='dark'] .room-details-dialog,
+html[data-theme='dark'] .room-modal,
+html[data-theme='dark'] .room-tile,
+html[data-theme='dark'] .room-occupant,
+html[data-theme='dark'] .application-panel,
+html[data-theme='dark'] .room-modal-card,
+html[data-theme='dark'] .auth-card,
+html[data-theme='dark'] .terms-panel,
+html[data-theme='dark'] .billing-card,
+html[data-theme='dark'] .report-card,
+html[data-theme='dark'] .notification-panel {
+  background-color: #161b24 !important;
+  border-color: #272f3f !important;
+  color: #f3f4f6 !important;
+}
+
+html[data-theme='dark'] .settings-item,
+html[data-theme='dark'] .decision-summary,
+html[data-theme='dark'] .room-resident,
+html[data-theme='dark'] .room-details-status-card,
+html[data-theme='dark'] .room-details-status,
+html[data-theme='dark'] .room-dropzone,
+html[data-theme='dark'] .room-photo-item,
+html[data-theme='dark'] .selected-room-panel,
+html[data-theme='dark'] .room-picker-panel,
+html[data-theme='dark'] .room-option,
+html[data-theme='dark'] .room-modal-specs div,
+html[data-theme='dark'] .room-modal-footer,
+html[data-theme='dark'] .result-card,
+html[data-theme='dark'] .terms-scroll-box,
+html[data-theme='dark'] .billing-scroll-hint {
+  background-color: #1e2430 !important;
+  border-color: #2b3446 !important;
+  color: #e5e7eb !important;
+}
+
+html[data-theme='dark'] .app-header,
+html[data-theme='dark'] .auth-header {
+  background: rgba(13, 16, 22, 0.94) !important;
+  border-color: #272f3f !important;
+}
+
+html[data-theme='dark'] table thead tr,
+html[data-theme='dark'] table th {
+  background-color: #1e2430 !important;
+  color: #cbd5e1 !important;
+  border-color: #2b3446 !important;
+}
+
+html[data-theme='dark'] table td {
+  color: #e5e7eb !important;
+  border-color: #222937 !important;
+}
+
+html[data-theme='dark'] table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+html[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea,
+html[data-theme='dark'] .room-photo-label-input {
+  background-color: #10141c !important;
+  border-color: #343f54 !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: #6b7280 !important;
+}
+
+/* Preserve crisp white text on solid accent buttons & navbars in dark mode */
+html[data-theme='dark'] nav.bg-red-700,
+html[data-theme='dark'] nav.bg-red-700 * {
+  color: #ffffff;
+}
+html[data-theme='dark'] :is(.bg-red-700, .bg-rose-700, .bg-rose-800, .bg-amber-600, .bg-amber-700, .primary-btn, .primary-button, .room-button-primary, .lease-action-primary, .approve-btn) {
+  color: #ffffff !important;
+}
+
+/* Keep payment QR codes crisp & scannable in dark mode */
+html[data-theme='dark'] img[alt*='QR'],
+html[data-theme='dark'] img[alt*='qr'] {
+  background-color: #ffffff !important;
+  padding: 6px;
+  border-radius: 8px;
+}

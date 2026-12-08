@@ -387,4 +387,32 @@ describe('AdminDashboard', () => {
     expect(roomTile.title).not.toContain('?');
     expect(roomTile.querySelector('.room-tile-placeholder svg')).toBeTruthy();
   });
+
+  it('keeps room photo labels aligned when editing and removing saved room photos', async () => {
+    const room: Room = {
+      number: 208,
+      status: 'vacant',
+      roomType: 'Suite',
+      maxOccupancyCapacity: 4,
+      monthlyRent: 3200,
+      securityDepositAmount: 3200,
+      imageUrls: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
+      imageLabels: ['Living Room', 'Bedroom']
+    };
+    const tenantService = TestBed.inject(TenantService);
+    const updateRoomDetails = spyOn(tenantService, 'updateRoomDetails').and.resolveTo();
+
+    component.openRoomDetails(room);
+    expect(component.roomDetailsImageLabels).toEqual(['Living Room', 'Bedroom']);
+
+    component.roomDetailsImageLabels[1] = 'Master Bedroom';
+    component.removeRoomDetailsPhoto(0);
+    await component.saveRoomDetails();
+
+    expect(updateRoomDetails).toHaveBeenCalledOnceWith(208, jasmine.objectContaining({
+      imageUrls: ['https://example.com/b.jpg'],
+      imageLabels: ['Master Bedroom']
+    }));
+    expect(component.selectedRoom?.imageLabels).toEqual(['Master Bedroom']);
+  });
 });

@@ -106,7 +106,11 @@ export function buildManualRejectionSms(reason: string, adminContactPhone?: stri
 export function buildApprovalSms(roomNumber: string, adminNote?: string): string {
   const formattedNote = formatSmsRemark(adminNote);
   if (!formattedNote) {
-    return `Your application for Room ${roomNumber} was approved. Please check your email for a secure password setup link.`;
+    return `Your application for Room ${roomNumber} was approved. Check your email for your password setup link. Please comply with onboarding within 3 days or your approval will be canceled and your account deleted.`;
   }
-  return `Your application for Room ${roomNumber} was approved. Check your email for your password setup link. Note: ${formattedNote}`;
+  return `Your application for Room ${roomNumber} was approved. Check your email to set up your password. Please comply within 3 days or your account will be deleted. Note: ${formattedNote}`;
+}
+
+export function buildStandbySms(roomNumber: string): string {
+  return `Room ${roomNumber} is temporarily held for another approved applicant (3-day compliance window). Your application remains under review and we will notify you if the slot reopens.`;
 }

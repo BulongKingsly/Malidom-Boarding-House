@@ -10,7 +10,9 @@ import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import {
+  getRoomPhotoItems,
   Room,
+  RoomPhotoItem,
   TenantService
 } from '../tenant-management/tenant.service';
 
@@ -92,14 +94,23 @@ export class LandingPageComponent {
   readonly googleMapsDirectionsUrl =
     'https://www.google.com/maps/dir/?api=1&destination=16.4169322%2C120.5923681';
 
-  readonly galleryPhotos = computed(() => {
+  readonly galleryPhotoItems = computed<RoomPhotoItem[]>(() => {
     const room = this.selectedGalleryRoom();
-    return room ? this.photosForRoom(room) : [];
+    return room ? this.photoItemsForRoom(room) : [];
+  });
+
+  readonly galleryPhotos = computed(() =>
+    this.galleryPhotoItems().map((item) => item.url)
+  );
+
+  readonly activeGalleryPhoto = computed<RoomPhotoItem | null>(() => {
+    const items = this.galleryPhotoItems();
+    return items[this.selectedPhotoIndex()] ?? null;
   });
 
   readonly availableRooms = computed(() =>
     this.rooms()
-      .filter((room) => this.tenantService.isRoomAvailable(room))
+      .filter((room) => this.tenantService.isRoomBookableOrUpcoming(room))
       .sort((first, second) => first.number - second.number)
   );
 
@@ -383,20 +394,14 @@ export class LandingPageComponent {
   ];
 
   monthlyRent(room: Room): number {
-    const totalRent =
+    const baseRent =
       room.monthlyRent ??
       this.tenantService.getCalculatedRent({
         roomType: room.roomType,
         roomNumber: room.number
       });
 
-    const currentOccupants = room.currentOccupants ?? 0;
-
-    return this.tenantService.calculateRoomChargeShare(
-      room,
-      totalRent,
-      currentOccupants === 0 ? 1 : 0
-    );
+    return this.tenantService.calculateRoomChargeShare(room, baseRent, 0, 1);
   }
 
   roomCapacity(room: Room): number {
@@ -407,29 +412,42 @@ export class LandingPageComponent {
     return Math.max(0, this.roomCapacity(room) - (room.currentOccupants ?? 0));
   }
 
+  isUpcomingOnly(room: Room): boolean {
+    return !this.tenantService.isRoomAvailable(room) &&
+      this.tenantService.isRoomUpcomingAvailable(room);
+  }
+
+  hasUpcomingOpening(room: Room): boolean {
+    return this.tenantService.isRoomUpcomingAvailable(room);
+  }
+
+  upcomingSlots(room: Room): number {
+    return Math.max(1, Number(room.upcomingAvailableSlots ?? 1));
+  }
+
   rentUnitLabel(room: Room): string {
     return room.roomType === 'Shared'
       ? '/ person / month'
       : '/ room / month';
   }
 
-  photosForRoom(room: Room): string[] {
-    if (room.imageUrls?.length) {
-      return room.imageUrls;
-    }
+  photoItemsForRoom(room: Room): RoomPhotoItem[] {
+    return getRoomPhotoItems(room);
+  }
 
-    return room.imageUrl ? [room.imageUrl] : [];
+  photosForRoom(room: Room): string[] {
+    return this.photoItemsForRoom(room).map((item) => item.url);
   }
 
   openGallery(room: Room, photoIndex = 0): void {
-    const photos = this.photosForRoom(room);
+    const photos = this.photoItemsForRoom(room);
 
-    if (photos.length < 2) {
+    if (photos.length < 1) {
       return;
     }
 
     this.selectedGalleryRoom.set(room);
-    this.selectedPhotoIndex.set(photoIndex);
+    this.selectedPhotoIndex.set(Math.min(Math.max(photoIndex, 0), photos.length - 1));
   }
 
   closeGallery(): void {

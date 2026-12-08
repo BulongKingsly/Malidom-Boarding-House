@@ -46,7 +46,7 @@ export const termsConsentGuard: CanActivateFn = (route) => {
   const termsConsent = inject(TermsConsentService);
   const router = inject(Router);
 
-  if (termsConsent.hasAcceptedCurrentTerms()) {
+  if (route.queryParamMap.get('mode') === 'visit' || termsConsent.hasAcceptedCurrentTerms()) {
     return true;
   }
 

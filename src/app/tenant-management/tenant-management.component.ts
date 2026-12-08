@@ -116,12 +116,17 @@ export class TenantManagementComponent implements OnInit, OnDestroy {
       name: ['', Validators.required],
       email: ['', [Validators.required, Validators.email]],
       phone: ['', Validators.required],
+      address: [''],
+      emergencyContactName: ['', [Validators.required, Validators.minLength(2)]],
+      emergencyContactRelationship: ['', Validators.required],
+      emergencyContactPhone: ['', [Validators.required, Validators.pattern(/^\d{11}$/)]],
       roomNumber: ['', Validators.required],
       roomType: ['Single', Validators.required],
       numberOfOccupants: [1, [Validators.required, Validators.min(1)]],
       maxOccupancyCapacity: [1, [Validators.required, Validators.min(1)]],
       leaseType: ['Regular', Validators.required],
       rentAmount: ['', [Validators.required, Validators.min(0)]],
+      actualMoveInDate: [''],
       leaseStartDate: ['', Validators.required],
       leaseEndDate: ['', Validators.required],
       status: ['active', Validators.required],
@@ -188,8 +193,25 @@ export class TenantManagementComponent implements OnInit, OnDestroy {
   editTenant(tenant: Tenant): void {
     this.selectedTenant = { ...tenant };
     this.isEditing = true;
-    this.tenantForm.patchValue(tenant);
+    this.tenantForm.patchValue({
+      ...tenant,
+      address: tenant.address ?? '',
+      emergencyContactName: tenant.emergencyContactName ?? '',
+      emergencyContactRelationship: tenant.emergencyContactRelationship ?? '',
+      emergencyContactPhone: tenant.emergencyContactPhone ?? '',
+      actualMoveInDate: tenant.actualMoveInDate || (tenant.leaseStatus !== 'pending' ? tenant.leaseStartDate : '')
+    });
     this.showAddModal = true;
+  }
+
+  getActualMoveInDate(tenant: Tenant): string | null {
+    if (tenant.actualMoveInDate) {
+      return tenant.actualMoveInDate;
+    }
+    if (tenant.leaseStatus !== 'pending' && tenant.leaseStartDate) {
+      return tenant.leaseStartDate;
+    }
+    return null;
   }
 
   saveEdit(): void {
@@ -225,8 +247,19 @@ export class TenantManagementComponent implements OnInit, OnDestroy {
           requestedOccupants
         )
         : Number(formValue.rentAmount) || calculatedRent;
+      const emergencyName = String(formValue.emergencyContactName ?? '').trim();
+      const emergencyRelationship = String(formValue.emergencyContactRelationship ?? '').trim();
+      const emergencyPhone = String(formValue.emergencyContactPhone ?? '').trim();
       const payload = {
         ...formValue,
+        address: String(formValue.address ?? '').trim(),
+        emergencyContactName: emergencyName,
+        emergencyContactRelationship: emergencyRelationship,
+        emergencyContactPhone: emergencyPhone,
+        emergencyContact: emergencyName
+          ? `${emergencyName} (${emergencyRelationship}) - ${emergencyPhone}`
+          : '',
+        actualMoveInDate: formValue.actualMoveInDate || formValue.leaseStartDate || '',
         rentAmount,
         roomType: room?.roomType ?? formValue.roomType ?? 'Single',
         numberOfOccupants: requestedOccupants,

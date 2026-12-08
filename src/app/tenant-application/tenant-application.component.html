@@ -13,13 +13,54 @@
   <main class="application-layout">
     <section class="application-panel">
       <div class="panel-header">
-        <p class="eyebrow">Apply to stay</p>
-        <h2>Become a tenant</h2>
-        <p>Submit your application and our administrator will review your details and preferred room.</p>
+        <p class="eyebrow">{{ requestMode === 'visitation' ? 'In-person viewing' : 'Apply to stay' }}</p>
+        <h2>{{ requestMode === 'visitation' ? 'Schedule a room visit' : 'Become a tenant' }}</h2>
+        <p *ngIf="requestMode === 'application'">
+          Submit your application and our administrator will review your details and preferred room.
+        </p>
+        <p *ngIf="requestMode === 'visitation'">
+          Want to see the room in person first? Pick a room and preferred date &amp; time slot — no lease commitment required.
+        </p>
+
+        <div class="mt-4 inline-flex flex-wrap gap-1.5 rounded-xl border border-stone-200 bg-stone-100/90 p-1"
+          role="tablist" aria-label="Application mode">
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="requestMode === 'application'"
+            (click)="setRequestMode('application')"
+            class="rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border-0"
+            [ngClass]="requestMode === 'application'
+              ? 'bg-rose-800 text-white shadow-sm'
+              : 'bg-transparent text-stone-700 hover:bg-white/80'">
+            Apply as a Tenant
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="requestMode === 'visitation'"
+            (click)="setRequestMode('visitation')"
+            class="rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border-0"
+            [ngClass]="requestMode === 'visitation'
+              ? 'bg-rose-800 text-white shadow-sm'
+              : 'bg-transparent text-stone-700 hover:bg-white/80'">
+            Schedule a Room Visit
+          </button>
+        </div>
       </div>
 
       <div *ngIf="submitMessage" class="status-box" [class.success-box]="submitSucceeded" [class.error-box]="!submitSucceeded" role="status">
-        {{ submitMessage }}
+        <div>{{ submitMessage }}</div>
+        <div *ngIf="submitSucceeded && requestMode === 'visitation'" class="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold">
+          <a routerLink="/application-status" [queryParams]="{ email: lastSubmittedEmail }"
+            class="underline text-emerald-800 hover:text-emerald-950">
+            Track your visit status →
+          </a>
+          <button type="button" (click)="setRequestMode('application')"
+            class="border-0 bg-transparent p-0 text-xs font-semibold text-rose-800 underline cursor-pointer">
+            Ready to apply as a tenant?
+          </button>
+        </div>
       </div>
 
       <form [formGroup]="applicationForm" (ngSubmit)="onSubmit()" class="application-form" novalidate>
@@ -50,15 +91,19 @@
 
           <label class="sms-consent">
             <input type="checkbox" formControlName="smsConsent" />
-            <span>
+            <span *ngIf="requestMode === 'application'">
               I agree to receive SMS about my application status, billing reminders, rejected payments,
               and emergency announcements. I can change this preference in my tenant profile. Message
               charges may apply.
             </span>
+            <span *ngIf="requestMode === 'visitation'">
+              I agree to receive SMS updates about my room visitation confirmation or schedule changes.
+              Message charges may apply.
+            </span>
           </label>
 
           <div class="field-group full-width">
-            <label for="preferredRoom">Preferred room</label>
+            <label for="preferredRoom">{{ requestMode === 'visitation' ? 'Room to visit' : 'Preferred room' }}</label>
             <div class="room-picker-wrap">
               <input
                 id="preferredRoom"
@@ -73,13 +118,51 @@
 
             <div *ngIf="selectedRoomDetails" class="selected-room-panel">
               <div class="selected-room-header">
-                <strong>Room {{ selectedRoomDetails.number }}</strong>
-                <span class="room-type-chip">{{ selectedRoomDetails.roomType || 'Single' }}</span>
+                <div class="room-title-group">
+                  <strong>Room {{ selectedRoomDetails.number }}</strong>
+                  <span class="room-type-chip">{{ selectedRoomDetails.roomType || 'Single' }}</span>
+                  <span *ngIf="isUpcomingOnly(selectedRoomDetails)" class="upcoming-chip">
+                    Available by {{ selectedRoomDetails.upcomingAvailableDate | date:'MMM d, y' }}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="room-details-trigger"
+                  (click)="openRoomDetails(selectedRoomDetails)"
+                  [attr.aria-label]="'View details for Room ' + selectedRoomDetails.number">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  <span>View details &amp; photos</span>
+                </button>
               </div>
+              <ng-container *ngIf="roomPhotos(selectedRoomDetails) as selectedPhotos">
+                <div *ngIf="selectedPhotos.length" class="selected-room-photos-strip">
+                  <button
+                    *ngFor="let photo of selectedPhotos.slice(0, 4); let i = index"
+                    type="button"
+                    class="selected-room-photo-tile"
+                    (click)="openRoomDetails(selectedRoomDetails, $event, i)"
+                    [attr.aria-label]="'Preview ' + (photo.label || ('photo ' + (i + 1))) + ' of Room ' + selectedRoomDetails.number">
+                    <img [src]="photo.url" [alt]="photo.label || ('Room ' + selectedRoomDetails.number)" />
+                    <span *ngIf="photo.label" class="tile-label">{{ photo.label }}</span>
+                    <span *ngIf="i === 3 && selectedPhotos.length > 4" class="tile-more">+{{ selectedPhotos.length - 4 }}</span>
+                  </button>
+                </div>
+              </ng-container>
               <div class="selected-room-meta">
                 <span>Up to {{ roomCapacity(selectedRoomDetails) }} occupants</span>
                 <span>{{ selectedRoomDetails.currentOccupants ?? 0 }} currently staying</span>
               </div>
+              <p *ngIf="selectedRoomDetails.description" class="room-note">{{ selectedRoomDetails.description }}</p>
+              <p *ngIf="isUpcomingOnly(selectedRoomDetails)" class="upcoming-inline-note">
+                Upcoming availability: this room will be available by
+                <strong>{{ selectedRoomDetails.upcomingAvailableDate | date:'MMM d, y' }}</strong>
+                when the current non-renewed lease ends.
+              </p>
               <p class="room-note">
                 {{ selectedRoomRentDescription }}: ₱{{ selectedRoomRentShare | number:'1.2-2' }}.
                 {{ selectedRoomDepositDescription }}: ₱{{ selectedRoomDepositShare | number:'1.2-2' }}.
@@ -89,21 +172,53 @@
 
             <div *ngIf="showRoomPicker" class="room-picker-panel">
               <div *ngIf="availableRooms.length; else noRooms" class="room-picker-list">
-                <button
-                  type="button"
+                <div
                   class="room-option"
-                  *ngFor="let room of availableRooms"
-                  (click)="selectRoom(room)">
-                  <div class="room-option-header">
-                    <strong>Room {{ room.number }}</strong>
-                    <span>{{ room.roomType || 'Single' }}</span>
-                  </div>
-                  <div class="room-option-meta">
-                    <span>{{ roomCapacity(room) }} occupants max</span>
-                    <span>Available</span>
-                  </div>
-                  <small>{{ room.currentOccupants ?? 0 }} currently occupied</small>
-                </button>
+                  [class.room-option-selected]="isSelectedRoom(room)"
+                  *ngFor="let room of availableRooms">
+                  <button
+                    *ngIf="roomPhotos(room) as optionPhotos"
+                    type="button"
+                    class="room-option-thumb"
+                    (click)="openRoomDetails(room, $event, 0)"
+                    [attr.aria-label]="'View photos of Room ' + room.number">
+                    <img *ngIf="optionPhotos.length" [src]="optionPhotos[0].url" [alt]="optionPhotos[0].label || ('Room ' + room.number)" />
+                    <span *ngIf="!optionPhotos.length" class="thumb-empty">No photo</span>
+                    <span *ngIf="optionPhotos.length > 1" class="thumb-count">{{ optionPhotos.length }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="room-option-select"
+                    (click)="selectRoom(room)">
+                    <div class="room-option-header">
+                      <div class="room-title-group">
+                        <strong>Room {{ room.number }}</strong>
+                        <span class="room-type-chip">{{ room.roomType || 'Single' }}</span>
+                      </div>
+                    </div>
+                    <div class="room-option-meta">
+                      <span>{{ roomCapacity(room) }} occupants max</span>
+                      <span *ngIf="!isUpcomingOnly(room)" class="status-available">Available</span>
+                      <span *ngIf="isUpcomingOnly(room)" class="status-upcoming">
+                        Available by {{ room.upcomingAvailableDate | date:'MMM d, y' }}
+                      </span>
+                    </div>
+                    <small>{{ room.currentOccupants ?? 0 }} currently occupied · ₱{{ roomRentShare(room) | number:'1.0-0' }}{{ room.roomType === 'Shared' ? ' / person' : ' / room' }}</small>
+                  </button>
+                  <button
+                    type="button"
+                    class="room-details-trigger"
+                    (click)="openRoomDetails(room, $event)"
+                    [attr.aria-label]="'View details for Room ' + room.number">
+                    <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                    <span>Details</span>
+                  </button>
+                </div>
               </div>
 
               <ng-template #noRooms>
@@ -112,31 +227,231 @@
             </div>
           </div>
 
-          <div class="field-group">
-            <label for="numberOfOccupants">Number of occupants</label>
-            <input id="numberOfOccupants" formControlName="numberOfOccupants" type="number" min="1" />
-          </div>
+          <ng-container *ngIf="requestMode === 'application'">
+            <div class="field-group">
+              <label for="numberOfOccupants">Number of occupants</label>
+              <input id="numberOfOccupants" formControlName="numberOfOccupants" type="number" min="1" />
+            </div>
 
-          <div class="field-group">
-            <label for="desiredMoveInDate">Desired move-in date</label>
-            <input id="desiredMoveInDate" formControlName="desiredMoveInDate" type="date" />
-            <small class="field-error" *ngIf="submitted && applicationForm.controls.desiredMoveInDate.invalid">Select a desired move-in date.</small>
-          </div>
+            <div class="field-group">
+              <label for="desiredMoveInDate">Desired move-in date</label>
+              <input id="desiredMoveInDate" formControlName="desiredMoveInDate" type="date" [attr.min]="minMoveInDate" />
+              <small class="upcoming-date-hint" *ngIf="minMoveInDate">
+                Earliest move-in date for Room {{ selectedRoomDetails?.number }} is {{ minMoveInDate | date:'MMM d, y' }}.
+              </small>
+              <small class="field-error" *ngIf="submitted && applicationForm.controls.desiredMoveInDate.invalid">Select a desired move-in date.</small>
+            </div>
+
+            <div class="full-width rounded-2xl border border-stone-200 bg-stone-50/70 p-4 space-y-3" [formGroup]="emergencyContactForm">
+              <div>
+                <p class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-rose-800">Emergency contact person *</p>
+                <p class="m-0 mt-0.5 text-xs text-stone-500">Required in case of medical or urgent boarding house incidents (e.g., parent or guardian).</p>
+              </div>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="field-group">
+                  <label for="emergencyContactName">Full name *</label>
+                  <input id="emergencyContactName" formControlName="emergencyContactName" type="text" placeholder="Parent / Guardian name" />
+                  <small class="field-error" *ngIf="submitted && emergencyContactForm.controls.emergencyContactName.invalid">
+                    Emergency contact name is required.
+                  </small>
+                </div>
+                <div class="field-group">
+                  <label for="emergencyContactRelationship">Relationship *</label>
+                  <select id="emergencyContactRelationship" formControlName="emergencyContactRelationship"
+                    class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 focus:border-rose-700 focus:outline-none">
+                    <option value="">Select relationship</option>
+                    <option *ngFor="let rel of relationshipOptions" [value]="rel">{{ rel }}</option>
+                  </select>
+                  <small class="field-error" *ngIf="submitted && emergencyContactForm.controls.emergencyContactRelationship.invalid">
+                    Select a relationship.
+                  </small>
+                </div>
+                <div class="field-group">
+                  <label for="emergencyContactPhone">Contact number *</label>
+                  <input id="emergencyContactPhone" formControlName="emergencyContactPhone" type="tel"
+                    inputmode="numeric" maxlength="11" placeholder="09XXXXXXXXX"
+                    (input)="limitEmergencyPhoneNumber($event)" />
+                  <small class="field-error" *ngIf="submitted && emergencyContactForm.controls.emergencyContactPhone.hasError('required')">
+                    Contact number is required.
+                  </small>
+                  <small class="field-error" *ngIf="submitted && emergencyContactForm.controls.emergencyContactPhone.hasError('pattern')">
+                    Enter exactly 11 digits.
+                  </small>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="homeAddress">Home / permanent address <span class="font-normal normal-case tracking-normal text-stone-400">(Optional)</span></label>
+                <input id="homeAddress" formControlName="homeAddress" type="text" placeholder="Optional — e.g., hometown or provincial address" />
+              </div>
+            </div>
+          </ng-container>
+
+          <ng-container *ngIf="requestMode === 'visitation'" [formGroup]="visitationScheduleForm">
+            <div class="field-group">
+              <label for="preferredVisitDate">Preferred visit date</label>
+              <input id="preferredVisitDate" formControlName="preferredVisitDate" type="date" [attr.min]="todayIso" />
+              <small class="field-error" *ngIf="submitted && visitationScheduleForm.controls.preferredVisitDate.invalid">
+                Select a preferred visit date.
+              </small>
+            </div>
+
+            <div class="field-group">
+              <label for="preferredVisitTime">Preferred time slot</label>
+              <select
+                id="preferredVisitTime"
+                formControlName="preferredVisitTime"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 focus:border-rose-700 focus:outline-none">
+                <option *ngFor="let slot of visitTimeSlots" [value]="slot">{{ slot }}</option>
+              </select>
+            </div>
+          </ng-container>
         </div>
 
         <div class="field-group full-width">
-          <label for="notes">Additional details</label>
-          <textarea id="notes" formControlName="notes" rows="5" placeholder="Tell us about your preferred occupancy, move-in plans, or any requirements."></textarea>
+          <label for="notes">{{ requestMode === 'visitation' ? 'Questions or visitation notes' : 'Additional details' }}</label>
+          <textarea id="notes" formControlName="notes" rows="5"
+            [placeholder]="requestMode === 'visitation'
+              ? 'Let us know if you are bringing a companion, have specific questions about the room, or prefer an exact arrival time.'
+              : 'Tell us about your preferred occupancy, move-in plans, or any requirements.'"></textarea>
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="primary-button">Submit application</button>
-          <p class="form-hint">
+          <button type="submit" class="primary-button" [disabled]="submitting">
+            {{ submitting
+              ? 'Submitting…'
+              : (requestMode === 'visitation' ? 'Request room visit' : 'Submit application') }}
+          </button>
+          <p class="form-hint" *ngIf="requestMode === 'application'">
             By submitting, your application will be sent for administrator review under the
             <a routerLink="/terms-and-conditions" style="color: #9f1239; font-weight: 600;">Applicant Terms and Conditions</a>.
+          </p>
+          <p class="form-hint" *ngIf="requestMode === 'visitation'">
+            Scheduling a room visit does not reserve the room or create a tenant account. You can apply anytime after your visit.
           </p>
         </div>
       </form>
     </section>
   </main>
+
+  <div
+    *ngIf="previewedRoom as room"
+    class="room-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'Room ' + room.number + ' details'"
+    (click)="closeRoomDetails()"
+    (keydown.escape)="closeRoomDetails()">
+    <article class="room-modal-card" (click)="$event.stopPropagation()">
+      <header class="room-modal-header">
+        <div>
+          <p class="eyebrow">Room preview</p>
+          <div class="room-title-group">
+            <h3>Room {{ room.number }}</h3>
+            <span class="room-type-chip">{{ room.roomType || 'Single' }}</span>
+            <span *ngIf="!isUpcomingOnly(room)" class="modal-status-pill available">Available</span>
+            <span *ngIf="isUpcomingOnly(room)" class="modal-status-pill upcoming">
+              Available by {{ room.upcomingAvailableDate | date:'MMM d, y' }}
+            </span>
+          </div>
+        </div>
+        <button type="button" class="room-modal-close" aria-label="Close room details" (click)="closeRoomDetails()">
+          ×
+        </button>
+      </header>
+
+      <div class="room-modal-body">
+        <div class="room-modal-gallery">
+          <ng-container *ngIf="activePreviewPhoto as photo; else noPreviewPhoto">
+            <div class="room-modal-stage">
+              <img
+                [src]="photo.url"
+                [alt]="photo.label ? ('Room ' + room.number + ' — ' + photo.label) : ('Photo of Room ' + room.number)" />
+              <span *ngIf="photo.label" class="room-modal-photo-label">{{ photo.label }}</span>
+              <span *ngIf="previewPhotos.length > 1" class="room-modal-photo-count">
+                {{ previewPhotoIndex + 1 }} / {{ previewPhotos.length }}
+              </span>
+              <button
+                *ngIf="previewPhotos.length > 1"
+                type="button"
+                class="room-modal-nav prev"
+                aria-label="Previous photo"
+                (click)="showPreviousPreviewPhoto()">‹</button>
+              <button
+                *ngIf="previewPhotos.length > 1"
+                type="button"
+                class="room-modal-nav next"
+                aria-label="Next photo"
+                (click)="showNextPreviewPhoto()">›</button>
+            </div>
+            <div *ngIf="previewPhotos.length > 1" class="room-modal-thumbs">
+              <button
+                *ngFor="let item of previewPhotos; let i = index"
+                type="button"
+                class="room-modal-thumb"
+                [class.active]="i === previewPhotoIndex"
+                (click)="selectPreviewPhoto(i)"
+                [attr.aria-label]="'View ' + (item.label || ('photo ' + (i + 1)))">
+                <img [src]="item.url" [alt]="''" />
+                <span *ngIf="item.label">{{ item.label }}</span>
+              </button>
+            </div>
+          </ng-container>
+          <ng-template #noPreviewPhoto>
+            <div class="room-modal-placeholder">No room photos uploaded yet for Room {{ room.number }}.</div>
+          </ng-template>
+        </div>
+
+        <p *ngIf="isUpcomingOnly(room)" class="upcoming-inline-note">
+          <strong>Upcoming availability:</strong> This room is currently occupied and will be available by
+          <strong>{{ room.upcomingAvailableDate | date:'MMM d, y' }}</strong> when the current non-renewed lease ends.
+        </p>
+        <p *ngIf="!isUpcomingOnly(room) && hasUpcomingOpening(room)" class="upcoming-inline-note">
+          +{{ upcomingSlots(room) }} more {{ upcomingSlots(room) === 1 ? 'spot' : 'spots' }} opening by
+          <strong>{{ room.upcomingAvailableDate | date:'MMM d, y' }}</strong> (lease not renewing).
+        </p>
+
+        <dl class="room-modal-specs">
+          <div>
+            <dt>Room type</dt>
+            <dd>{{ room.roomType || 'Single' }} room</dd>
+          </div>
+          <div>
+            <dt>Capacity</dt>
+            <dd>Up to {{ roomCapacity(room) }} {{ roomCapacity(room) === 1 ? 'occupant' : 'occupants' }}</dd>
+          </div>
+          <div>
+            <dt>Current occupancy</dt>
+            <dd>
+              {{ room.currentOccupants ?? 0 }} staying
+              <ng-container *ngIf="!isUpcomingOnly(room)"> · {{ remainingSlots(room) }} open</ng-container>
+              <ng-container *ngIf="isUpcomingOnly(room)"> · {{ upcomingSlots(room) }} opening {{ room.upcomingAvailableDate | date:'MMM d' }}</ng-container>
+            </dd>
+          </div>
+          <div>
+            <dt>{{ roomRentDescription(room) }}</dt>
+            <dd>₱{{ roomRentShare(room) | number:'1.2-2' }}</dd>
+          </div>
+          <div>
+            <dt>{{ roomDepositDescription(room) }}</dt>
+            <dd>₱{{ roomDepositShare(room) | number:'1.2-2' }}</dd>
+          </div>
+        </dl>
+
+        <div class="room-modal-desc">
+          <h4>Room description</h4>
+          <p>{{ room.description || 'A welcoming room with space to settle in and make your own.' }}</p>
+        </div>
+      </div>
+
+      <footer class="room-modal-footer">
+        <button type="button" class="picker-button modal-secondary-btn" (click)="closeRoomDetails()">Close</button>
+        <button
+          type="button"
+          class="primary-button modal-select-btn"
+          (click)="selectRoomFromDetails(room)">
+          {{ isSelectedRoom(room) ? ('Keep Room ' + room.number) : ('Select Room ' + room.number) }}
+        </button>
+      </footer>
+    </article>
+  </div>
 </div>

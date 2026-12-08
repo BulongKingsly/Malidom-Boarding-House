@@ -27,7 +27,7 @@
                    text-gray-900 bg-white focus:outline-none focus:border-red-600
                    focus:ring-1 focus:ring-red-600 transition-colors">
             <option value="tenant">Individual tenant</option>
-            <option value="room">Shared room (split among occupants)</option>
+            <option value="room">Shared room (all active tenants)</option>
           </select>
         </div>
 
@@ -129,7 +129,7 @@
 
         <div *ngIf="isUtilityBill && utilityType === 'water'" class="billing-form-col">
           <label for="waterTotalAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-            Total amount due (₱) <span class="text-red-700" aria-hidden="true">*</span>
+            {{ billTarget === 'room' ? 'Water amount per person (₱)' : 'Total amount due (₱)' }} <span class="text-red-700" aria-hidden="true">*</span>
           </label>
           <div class="relative">
             <span class="pointer-events-none select-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 font-semibold" aria-hidden="true">₱</span>
@@ -141,7 +141,9 @@
               required />
           </div>
           <p class="billing-field-hint">
-            Enter the total water bill amount due for this reading period.
+            {{ billTarget === 'room'
+              ? 'Fixed water rate per person in this shared room (not divided by current occupancy).'
+              : 'Enter the water bill amount due for this tenant for this reading period.' }}
           </p>
         </div>
 
@@ -257,7 +259,7 @@
         <div *ngIf="isUtilityBill" class="billing-form-col">
           <label for="computedUtilityAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
             {{ billTarget === 'room'
-              ? (utilityType === 'water' ? 'Total room water bill' : 'Total room electricity bill')
+              ? (utilityType === 'water' ? 'Water rate per person' : 'Total room electricity bill')
               : (utilityType === 'water' ? 'Total water bill' : 'Total electricity bill') }}
           </label>
           <input id="computedUtilityAmount" type="text" [value]="'₱' + amount.toLocaleString()" readonly
@@ -267,7 +269,9 @@
             class="billing-input billing-input--readonly" />
           <p id="computedUtilityAmountHint" class="billing-field-hint">
             <ng-container *ngIf="utilityType === 'water'; else electricityFormulaHint">
-              Total water bill amount due entered directly from the utility statement.
+              {{ billTarget === 'room'
+                ? 'Fixed water charge billed per occupant (multiplied by each tenant\'s occupant count).'
+                : 'Total water bill amount due entered directly from the utility statement.' }}
             </ng-container>
             <ng-template #electricityFormulaHint>
               Energy charge ₱{{ electricityEnergyCharge | number:'1.2-2' }} + Shared charge ₱{{ electricitySharedChargePerRoom | number:'1.2-2' }}
@@ -296,13 +300,17 @@
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="billing-form-col">
               <label for="chargeAmount" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
-                Amount (₱) <span class="text-red-700" aria-hidden="true">*</span>
+                {{ billTarget === 'room' ? 'Amount per person (₱)' : 'Amount (₱)' }} <span class="text-red-700" aria-hidden="true">*</span>
               </label>
               <input id="chargeAmount" type="number" [(ngModel)]="chargeAmount" name="chargeAmount"
                 min="0.01" step="0.01" required
                 class="billing-input"
                 aria-describedby="chargeAmountHint" />
-              <p id="chargeAmountHint" class="billing-field-hint">Enter the amount to bill for this charge.</p>
+              <p id="chargeAmountHint" class="billing-field-hint">
+                {{ billTarget === 'room'
+                  ? 'Fixed charge per occupant in this shared room (not divided by current occupancy).'
+                  : 'Enter the amount to bill for this charge.' }}
+              </p>
             </div>
             <div class="billing-form-col">
               <label for="chargeDueDate" class="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-1.5">
@@ -328,8 +336,16 @@
 
         <div *ngIf="billTarget === 'room' && selectedRoomBillOption && roomBillSplitPreview.length > 0"
           class="billing-split-preview" role="status" aria-live="polite">
-          <p class="billing-split-preview__title">Split preview · weighted by occupant count</p>
-          <p class="billing-field-hint">Review the per-tenant allocation before generating room bills.</p>
+          <p class="billing-split-preview__title">
+            {{ isSharedRoomMeteredSplit
+              ? 'Split preview · metered electricity split by current occupants'
+              : 'Per-tenant bill preview · fixed per person' }}
+          </p>
+          <p class="billing-field-hint">
+            {{ isSharedRoomMeteredSplit
+              ? 'Metered electricity is divided proportionally across current occupants.'
+              : 'Each active tenant is billed the fixed per-person rate multiplied by their occupant count.' }}
+          </p>
           <ul class="mt-2 space-y-1">
             <li *ngFor="let share of roomBillSplitPreview" class="billing-split-preview__row">
               <span>{{ share.tenant.name }}</span>

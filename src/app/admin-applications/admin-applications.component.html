@@ -2,12 +2,12 @@
   <div class="page-header">
     <div>
       <p class="eyebrow">Administrator</p>
-      <h2>Tenant applications</h2>
+      <h2>{{ activeTab === 'applications' ? 'Tenant applications' : 'Room visitations' }}</h2>
     </div>
     <div class="sort-control">
       <label for="applicationSort">Sort by</label>
       <select id="applicationSort" [(ngModel)]="sortOrder" name="applicationSort"
-        aria-label="Sort tenant applications">
+        aria-label="Sort requests">
         <option value="newest">Newest submitted first</option>
         <option value="oldest">Oldest submitted first (First-come)</option>
         <option value="pending-first">Pending first (Newest)</option>
@@ -15,10 +15,39 @@
     </div>
   </div>
 
+  <div class="mb-4 inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1" role="tablist" aria-label="Application sections">
+    <button
+      type="button"
+      role="tab"
+      [attr.aria-selected]="activeTab === 'applications'"
+      (click)="activeTab = 'applications'"
+      class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border-0"
+      [ngClass]="activeTab === 'applications' ? 'bg-rose-800 text-white shadow-sm' : 'bg-transparent text-slate-700 hover:bg-white'">
+      <span>Tenant Applications</span>
+      <span class="rounded-full px-2 py-0.5 text-[11px]"
+        [ngClass]="activeTab === 'applications' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'">
+        {{ pendingApplicationsCount }}
+      </span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [attr.aria-selected]="activeTab === 'visitations'"
+      (click)="activeTab = 'visitations'"
+      class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer border-0"
+      [ngClass]="activeTab === 'visitations' ? 'bg-rose-800 text-white shadow-sm' : 'bg-transparent text-slate-700 hover:bg-white'">
+      <span>Room Visits</span>
+      <span class="rounded-full px-2 py-0.5 text-[11px]"
+        [ngClass]="activeTab === 'visitations' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'">
+        {{ pendingVisitationsCount }}
+      </span>
+    </button>
+  </div>
+
   <div *ngIf="statusMessage" class="status-banner" [class.error]="statusIsError"
     [attr.role]="statusIsError ? 'alert' : 'status'">{{ statusMessage }}</div>
 
-  <div class="applications-table-wrap">
+  <div *ngIf="activeTab === 'applications'" class="applications-table-wrap">
     <table class="applications-table">
       <thead>
         <tr>
@@ -26,7 +55,7 @@
           <th>Email</th>
           <th>Preferred room</th>
           <th>Submitted</th>
-          <th>Move-in date</th>
+          <th>Preferred move-in</th>
           <th>Status</th>
           <th>Actions</th>
         </tr>
@@ -81,6 +110,71 @@
     </table>
   </div>
 
+  <div *ngIf="activeTab === 'visitations'" class="applications-table-wrap">
+    <table class="applications-table">
+      <thead>
+        <tr>
+          <th>Visitor</th>
+          <th>Contact</th>
+          <th>Room</th>
+          <th>Visit schedule</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="sortedVisitations.length === 0">
+          <td colspan="6" style="padding: 2.5rem 1rem; text-align: center; color: #64748b; font-size: 0.9375rem;">
+            No room visitation requests found.
+          </td>
+        </tr>
+        <tr *ngFor="let visit of sortedVisitations">
+          <td class="applicant-name-cell">{{ visit.fullname }}</td>
+          <td>
+            <div>{{ visit.email }}</div>
+            <small class="text-slate-500">{{ visit.phone }}</small>
+          </td>
+          <td>{{ visit.preferredRoom }}</td>
+          <td>
+            <div class="font-medium text-slate-900">{{ visit.preferredVisitDate }}</div>
+            <small class="text-slate-500">{{ visit.preferredVisitTime }}</small>
+          </td>
+          <td>
+            <span class="status-pill" [ngClass]="{
+              'pending': visit.status === 'Pending',
+              'approved': visit.status === 'Confirmed',
+              'review': visit.status === 'Completed',
+              'rejected': visit.status === 'Declined'
+            }">{{ visit.status }}</span>
+          </td>
+          <td class="actions-cell">
+            <button type="button" class="view-icon-btn" title="View visit details"
+              [attr.aria-label]="'View visitation details for ' + visit.fullname"
+              (click)="selectVisitation(visit)">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+              </svg>
+            </button>
+            <button *ngIf="visit.status === 'Pending'"
+              type="button" class="approve-btn" [disabled]="processingVisitationId !== null"
+              (click)="openVisitationDecision(visit, 'Confirmed')">Confirm</button>
+            <button *ngIf="visit.status === 'Pending'"
+              type="button" class="reject-btn" [disabled]="processingVisitationId !== null"
+              (click)="openVisitationDecision(visit, 'Declined')">Decline</button>
+            <button *ngIf="visit.status === 'Confirmed'"
+              type="button" class="approve-btn" [disabled]="processingVisitationId !== null"
+              (click)="markVisitationCompleted(visit)">Mark Completed</button>
+            <button type="button" class="delete-btn" [disabled]="processingVisitationId !== null"
+              (click)="deleteVisitation(visit)">Delete</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
   <!-- View Applicant Details Modal -->
   <div *ngIf="selectedApplication as application" class="details-backdrop"
     (click)="closeApplicationDetails()">
@@ -98,9 +192,19 @@
       <dl class="details-grid">
         <div><dt>Email</dt><dd>{{ application.email }}</dd></div>
         <div><dt>Contact number</dt><dd>{{ application.phone || 'Not provided' }}</dd></div>
+        <div>
+          <dt>Emergency contact</dt>
+          <dd>
+            <ng-container *ngIf="application.emergencyContactName; else legacyAppEmergency">
+              {{ application.emergencyContactName }} ({{ application.emergencyContactRelationship || '—' }}) · {{ application.emergencyContactPhone || '—' }}
+            </ng-container>
+            <ng-template #legacyAppEmergency>{{ application.emergencyContact || 'Not provided' }}</ng-template>
+          </dd>
+        </div>
+        <div *ngIf="application.homeAddress"><dt>Home address</dt><dd>{{ application.homeAddress }}</dd></div>
         <div><dt>Preferred room</dt><dd>{{ application.preferredRoom || 'Not specified' }}</dd></div>
         <div><dt>Number of occupants</dt><dd>{{ application.numberOfOccupants ?? 1 }}</dd></div>
-        <div><dt>Desired move-in date</dt><dd>{{ application.desiredMoveInDate }}</dd></div>
+        <div><dt>Preferred move-in</dt><dd>{{ application.desiredMoveInDate }} <small class="text-slate-500">(confirmed in Lease Management)</small></dd></div>
         <div><dt>Application status</dt><dd>{{ application.status }}</dd></div>
         <div><dt>SMS updates consent</dt><dd>{{ application.smsConsent ? 'Yes' : 'No' }}</dd></div>
         <div><dt>Submitted</dt><dd>{{ submittedAtForDisplay(application.submittedAt) | date:'medium' }}</dd></div>
@@ -145,13 +249,18 @@
       <div class="decision-summary">
         <span><strong>Room:</strong> {{ application.preferredRoom || 'Not specified' }}</span>
         <span><strong>Occupants:</strong> {{ application.numberOfOccupants ?? 1 }}</span>
+        <span><strong>Preferred move-in:</strong> {{ application.desiredMoveInDate || 'Not specified' }}</span>
         <span><strong>Email:</strong> {{ application.email }}</span>
       </div>
+
+      <p *ngIf="decisionMode === 'approve'" class="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        Approving creates a pending lease. Set the official move-in / lease start date in <strong>Lease Management</strong> to start the monthly billing schedule.
+      </p>
 
       <div *ngIf="decisionMode === 'approve' && competingPendingCount > 0" class="competing-warning" role="status">
         <strong>Heads up:</strong> {{ competingPendingCount }} other pending application{{ competingPendingCount === 1 ? '' : 's' }}
         exist{{ competingPendingCount === 1 ? 's' : '' }} for {{ application.preferredRoom }}.
-        Any application that can no longer fit in the remaining room capacity will be automatically rejected and notified via SMS.
+        They will be placed <strong>Under Review (waitlisted)</strong> during the 3-day compliance window and only rejected once this tenant's lease is confirmed in Lease Management.
       </div>
 
       <div class="remark-field">
@@ -182,6 +291,83 @@
         <button *ngIf="decisionMode === 'reject'" type="button" class="reject-btn"
           [disabled]="!canConfirmDecision" (click)="confirmDecision()">
           {{ processingApplicationId === application.id ? 'Rejecting…' : 'Confirm reject' }}
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Room Visitation Details Modal -->
+  <div *ngIf="selectedVisitation as visit" class="details-backdrop" (click)="closeVisitationDetails()">
+    <section class="applicant-details" role="dialog" aria-modal="true"
+      aria-labelledby="visitation-details-title" tabindex="0"
+      (click)="$event.stopPropagation()" (keydown.escape)="closeVisitationDetails()">
+      <div class="details-heading">
+        <div>
+          <p class="eyebrow">Room visitation request</p>
+          <h3 id="visitation-details-title">{{ visit.fullname }}</h3>
+        </div>
+        <button type="button" class="close-details" (click)="closeVisitationDetails()">Close</button>
+      </div>
+      <dl class="details-grid">
+        <div><dt>Email</dt><dd>{{ visit.email }}</dd></div>
+        <div><dt>Contact number</dt><dd>{{ visit.phone || 'Not provided' }}</dd></div>
+        <div><dt>Room to visit</dt><dd>{{ visit.preferredRoom }}</dd></div>
+        <div><dt>Preferred date</dt><dd>{{ visit.preferredVisitDate }}</dd></div>
+        <div><dt>Preferred time</dt><dd>{{ visit.preferredVisitTime }}</dd></div>
+        <div><dt>Status</dt><dd>{{ visit.status }}</dd></div>
+        <div><dt>SMS updates consent</dt><dd>{{ visit.smsConsent ? 'Yes' : 'No' }}</dd></div>
+        <div><dt>Submitted</dt><dd>{{ submittedAtForDisplay(visit.submittedAt) | date:'medium' }}</dd></div>
+        <div *ngIf="visit.adminNote" class="detail-notes"><dt>Management note</dt><dd>{{ visit.adminNote }}</dd></div>
+        <div class="detail-notes"><dt>Visitor notes</dt><dd>{{ visit.notes || 'No notes provided.' }}</dd></div>
+      </dl>
+      <div *ngIf="visit.status === 'Pending'" class="details-actions">
+        <button type="button" class="approve-btn" [disabled]="processingVisitationId !== null"
+          (click)="openVisitationDecision(visit, 'Confirmed')">Confirm Visit</button>
+        <button type="button" class="reject-btn" [disabled]="processingVisitationId !== null"
+          (click)="openVisitationDecision(visit, 'Declined')">Decline</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Room Visitation Confirm / Decline Modal -->
+  <div *ngIf="visitationDecisionTarget as visit" class="details-backdrop" (click)="closeVisitationDecision()">
+    <section class="applicant-details decision-modal" role="dialog" aria-modal="true"
+      aria-labelledby="visit-decision-title" tabindex="0"
+      (click)="$event.stopPropagation()" (keydown.escape)="closeVisitationDecision()">
+      <div class="details-heading">
+        <div>
+          <p class="eyebrow">{{ visitationDecisionAction === 'Confirmed' ? 'Confirm room visit' : 'Decline room visit' }}</p>
+          <h3 id="visit-decision-title">{{ visitationDecisionAction === 'Confirmed' ? 'Confirm' : 'Decline' }} visit for {{ visit.fullname }}</h3>
+        </div>
+        <button type="button" class="close-details" [disabled]="processingVisitationId !== null"
+          (click)="closeVisitationDecision()">Close</button>
+      </div>
+      <div class="decision-summary">
+        <span><strong>Room:</strong> {{ visit.preferredRoom }}</span>
+        <span><strong>Date:</strong> {{ visit.preferredVisitDate }}</span>
+        <span><strong>Time:</strong> {{ visit.preferredVisitTime }}</span>
+      </div>
+      <div class="remark-field">
+        <label for="visit-decision-note">
+          Note for visitor <span class="remark-hint">(optional — included in SMS if visitor consented)</span>
+        </label>
+        <textarea id="visit-decision-note" class="remark-textarea" rows="3" maxlength="1000"
+          [(ngModel)]="visitationDecisionNote" name="visitationDecisionNote"
+          [disabled]="processingVisitationId !== null"
+          [placeholder]="visitationDecisionAction === 'Confirmed'
+            ? 'e.g., Look for the caretaker at the front gate when you arrive.'
+            : 'e.g., Please reschedule for afternoon or tomorrow.'"></textarea>
+      </div>
+      <div class="decision-footer">
+        <button type="button" class="cancel-btn" [disabled]="processingVisitationId !== null"
+          (click)="closeVisitationDecision()">Cancel</button>
+        <button *ngIf="visitationDecisionAction === 'Confirmed'" type="button" class="approve-btn"
+          [disabled]="processingVisitationId !== null" (click)="confirmVisitationDecision()">
+          {{ processingVisitationId === visit.id ? 'Confirming…' : 'Confirm visit' }}
+        </button>
+        <button *ngIf="visitationDecisionAction === 'Declined'" type="button" class="reject-btn"
+          [disabled]="processingVisitationId !== null" (click)="confirmVisitationDecision()">
+          {{ processingVisitationId === visit.id ? 'Declining…' : 'Decline visit' }}
         </button>
       </div>
     </section>
